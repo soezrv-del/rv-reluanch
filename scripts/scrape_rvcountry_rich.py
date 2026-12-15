@@ -44,6 +44,9 @@ from zoneinfo import ZoneInfo
 
 USER_AGENT = "RVFoxInventoryBot/1.0 (+own-lot inventory for RV Country staff)"
 PACE_SECONDS = 2.5
+# A single slow page used to kill the whole run (read timeouts on Dec 14 and 15).
+FETCH_ATTEMPTS = 3
+RETRY_WAIT_SECONDS = 15.0
 VEHICLE_SITEMAP = "https://rvcountry.com/vehicle-sitemap.xml"
 SRP_SITEMAP = "https://rvcountry.com/srp-sitemap.xml"
 DEFAULT_OUT = "/home/box/agent-data/projects/rvfox/inventory/own-lot-latest.json"
@@ -668,9 +671,17 @@ def scrape(
             wait = pace - (time.time() - last)
             if wait > 0:
                 sleep(wait)
-        last = time.time()
         requested.append(url)
-        return fetch_text(url, opener=opener)
+        for attempt in range(1, FETCH_ATTEMPTS + 1):
+            last = time.time()
+            try:
+                return fetch_text(url, opener=opener)
+            except (TimeoutError, ConnectionError, ScrapeFailed) as err:
+                if attempt == FETCH_ATTEMPTS:
+                    raise
+                say = log or (lambda line: print(line, file=sys.stderr))
+                say(f"[scrape-rvcountry] retry {attempt}/{FETCH_ATTEMPTS - 1} after {type(err).__name__}: {url}")
+                sleep(RETRY_WAIT_SECONDS * attempt)
 
     vehicle_status, vehicle = get(VEHICLE_SITEMAP)
     if vehicle_status >= 400:
