@@ -13,6 +13,7 @@ import {
  */
 
 const DOSSIER_MODELS = [
+  "grok-4.20-non-reasoning",
   "grok-4-latest",
   "grok-4",
   "grok-3",

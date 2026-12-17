@@ -826,7 +826,7 @@ export function RvGrokApp({
           },
         });
 
-        if (agentMode) setActiveModel((m) => m || "grok-4.7 · Agent");
+        if (agentMode) setActiveModel((m) => m || "grok-4.20-non-reasoning · Agent");
 
         const finalContent =
           fullContent ||

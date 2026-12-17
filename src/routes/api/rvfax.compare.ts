@@ -53,7 +53,7 @@ type CoachIn = {
   tradeIn?: number;
 };
 
-const COMPARE_MODELS = ["grok-4-latest", "grok-4", "grok-3"] as const;
+const COMPARE_MODELS = ["grok-4.20-non-reasoning", "grok-4-latest", "grok-4", "grok-3"] as const;
 
 async function callGrok(prompt: string): Promise<string | null> {
   const apiKey = process.env.XAI_API_KEY;
@@ -100,8 +100,8 @@ async function callGrok(prompt: string): Promise<string | null> {
           ],
           agentMode: false,
           stream: false,
-          model: "grok-4-latest",
-          preferredModel: "grok-4-latest",
+          model: "grok-4.20-non-reasoning",
+          preferredModel: "grok-4.20-non-reasoning",
         }),
       });
       if (resp.status === 404 || resp.status === 405) continue;

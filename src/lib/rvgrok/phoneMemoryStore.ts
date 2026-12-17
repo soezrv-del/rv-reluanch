@@ -115,7 +115,7 @@ export function memoryKeyFromRequest(request: Request): string | null {
   return memoryPhoneKey(phoneFromRequest(request));
 }
 
-const EXTRACT_MODELS = ["grok-3", "grok-4.5"];
+const EXTRACT_MODELS = ["grok-4.20-non-reasoning", "grok-3", "grok-4.5"];
 
 async function extractMemoryWithXai(
   turns: MemoryTurn[],

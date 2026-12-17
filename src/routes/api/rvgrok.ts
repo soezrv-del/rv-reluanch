@@ -1052,8 +1052,8 @@ async function tryXaiDirect(
   const stockNumber = forceImageTool ? "" : parseOwnLotStockNumber(lastPlain) || "";
   const requiredTool = stockNumber ? "search_lot" : null;
   const MODELS = vision
-    ? ["grok-4.7", "grok-4.6", "grok-4.5", "grok-4-latest", "grok-2-vision-1212", "grok-3"]
-    : ["grok-4.7", "grok-4.6", "grok-4-latest", "grok-4.5", "grok-3"];
+    ? ["grok-4.20-non-reasoning", "grok-4.6", "grok-4.5", "grok-4-latest", "grok-2-vision-1212", "grok-3"]
+    : ["grok-4.20-non-reasoning", "grok-4.6", "grok-4-latest", "grok-4.5", "grok-3"];
 
   const system = withGrounding(
     chatCoreFor(audience) +
@@ -1239,7 +1239,7 @@ async function tryCloudflareWorker(
           headers: sseHeaders({
             "X-Model-Used":
               resp.headers.get("X-Model-Used") ||
-              (agentMode ? "grok-4.7 · Agent" : "grok-4.7"),
+              (agentMode ? "grok-4.20-non-reasoning · Agent" : "grok-4.20-non-reasoning"),
             "X-Upstream": "cloudflare-worker",
           }),
         });
@@ -1260,7 +1260,7 @@ async function tryCloudflareWorker(
 
       return jsonToSseStream({
         content,
-        model: model || (vision ? "grok-vision" : "grok-4.7"),
+        model: model || (vision ? "grok-vision" : "grok-4.20-non-reasoning"),
         agentMode,
         upstream: "cloudflare-worker",
       });

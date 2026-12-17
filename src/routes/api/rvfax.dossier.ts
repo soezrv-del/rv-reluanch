@@ -59,7 +59,7 @@ const CACHE_VER = "v28-gap-cache-bypass";
 
 /** JSON extract only — browse uses WEB_SEARCH_MODELS (grok-4.7). */
 const DOSSIER_MODELS = [
-  "grok-4.7",
+  "grok-4.20-non-reasoning",
   "grok-4.6",
   "grok-4-latest",
   "grok-4.5",

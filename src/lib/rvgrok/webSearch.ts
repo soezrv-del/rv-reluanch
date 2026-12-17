@@ -74,7 +74,7 @@ export const WEB_SEARCH_TOOL = { type: "web_search" } as const;
  * there would eat the whole voice/chat budget.
  */
 export const WEB_SEARCH_MODELS = [
-  "grok-4.7",
+  "grok-4.20-non-reasoning",
 ] as const;
 
 /**
