@@ -1261,6 +1261,23 @@ export const POWERTRAIN_CORRECTIONS: PowertrainCorrection[] = [
     note: "OEM MY14 Axis mak8140: 24.1 only · 6.8 Triton V10. HP not printed (0). Twin of Vegas. Do not copy MY15 305/420 backward. Not F53.",
   },
 
+  // Fleetwood Discovery MY2007 — OEM 2007 Discovery brochure (library.rvusa.com/brochure/Fleetwood2007_discoveryb.pdf),
+  // "CHASSIS" block: Freightliner XC-Series, Cat C7 330 HP, Torque 860 lb-ft @ 1440 RPM, Allison 3000 MH.
+  // Same on every 2007 plan (35H / 39L / 39S / 39V / 40X). Applies to any 2007 Discovery floorplan entry, incl. "30 HK".
+  {
+    yearMin: 2007,
+    yearEnd: 2007,
+    makeIncludes: "fleetwood",
+    modelIncludes: "discovery",
+    engine: "Caterpillar C7 330HP",
+    horsepower: 330,
+    torqueLbFt: 860,
+    chassis: "Freightliner XC-Series",
+    transmission: "Allison 3000 MH, 6-Speed",
+    fuelType: "Diesel",
+    note: "2007 Discovery OEM brochure: Cat C7 330 HP / 860 lb-ft @ 1440 RPM, Freightliner XC-Series, Allison 3000 MH. Source: https://library.rvusa.com/brochure/Fleetwood2007_discoveryb.pdf",
+  },
+
   // Fleetwood Discovery (regular, not LXE) — Cummins ISB / B6.7 class, not 8.9 ISL
   {
     yearMin: 2018,

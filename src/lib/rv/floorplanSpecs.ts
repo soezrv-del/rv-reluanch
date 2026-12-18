@@ -4631,6 +4631,19 @@ const OEM_GVWR_PINS: OemGvwrPin[] = [
     floorplan: "325RL",
     gvwrLbs: 15500,
   },
+  // Fleetwood Discovery MY2007 — OEM brochure Weights & Measurements: GVWR 31,000 lbs on
+  // 35H / 39L / 39S / 39V / 40X. https://library.rvusa.com/brochure/Fleetwood2007_discoveryb.pdf
+  // "*" = any floorplan entry for this model-year (same GVWR on every published 2007 plan),
+  // so an entry like "30 HK" still hits the saved pin. Exact floorplan pins win over "*".
+  ...gvwrPins("fleetwood", "discovery", 2007, 2007, ["35H", "39L", "39S", "39V", "40X"], 31000),
+  {
+    makeIncludes: "fleetwood",
+    modelIncludes: "discovery",
+    yearMin: 2007,
+    yearMax: 2007,
+    floorplan: "*",
+    gvwrLbs: 31000,
+  },
 ];
 
 /** Pin count for coverage reports / tests. */
@@ -6199,12 +6212,22 @@ export function findOemGvwrLbs(
 
   let best: number | null = null;
   let bestScore = -1;
+  let anyPlan: number | null = null;
   for (const row of OEM_GVWR_PINS) {
     if (y < row.yearMin || y > row.yearMax) continue;
     if (!mk.includes(row.makeIncludes)) continue;
     if (!md.includes(row.modelIncludes)) continue;
     if (modelPinBlocked(row.modelIncludes, md)) continue;
+    // Regular Discovery GVWR pins must not stamp Discovery LXE.
+    if (row.modelIncludes === "discovery" && md.includes("lxe")) {
+      continue;
+    }
     const rowFp = row.floorplan.toUpperCase().replace(/[\s-]+/g, "");
+    // Model-year "any floorplan" pin: only when every published plan shares one GVWR.
+    if (rowFp === "*") {
+      if (anyPlan == null) anyPlan = row.gvwrLbs;
+      continue;
+    }
     if (rowFp !== fp) continue;
     const score = row.modelIncludes.length * 10 + row.makeIncludes.length;
     if (score > bestScore) {
@@ -6212,7 +6235,7 @@ export function findOemGvwrLbs(
       best = row.gvwrLbs;
     }
   }
-  return best;
+  return best ?? anyPlan;
 }
 
 /** Published OEM UVW for a year/make/model/floorplan. Null → runtime tiered GVWR estimate when GVWR is known (do not invent mid×0.82). */
