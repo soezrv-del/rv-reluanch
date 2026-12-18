@@ -1828,7 +1828,19 @@ export function RvDetail({
                   ? sharedPaint.uvw.sourceUrl
                   : undefined
               }
-              searching={liveLoading && dossierGapPlan.gaps.includes("uvw")}
+              // UVW comes from saved pins or the field fallback scrape. The live
+              // dossier can run for minutes, so do not hold the wheel on it.
+              // Once the fallback settles, show the value or a blank.
+              searching={
+                specFallbackLoading &&
+                weightOverride?.uvwLbs == null &&
+                !quietSheet(
+                  displayFromPainted(
+                    brochure.uvwEstimated ? "" : specs.uvw,
+                    sharedPaint.uvw,
+                  ),
+                )
+              }
               overrideLbs={weightOverride?.uvwLbs ?? null}
               disabled={!floorplan}
               onSave={(lbs) => {
@@ -1849,7 +1861,7 @@ export function RvDetail({
             <SpecRow
               label="CCC"
               searching={
-                liveLoading &&
+                specFallbackLoading &&
                 !quietSheet(displayFromPainted(specs.ccc, sharedPaint.ccc))
               }
               value={quietSheet(displayFromPainted(specs.ccc, sharedPaint.ccc))}
