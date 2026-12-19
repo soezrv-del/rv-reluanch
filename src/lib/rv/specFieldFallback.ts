@@ -94,7 +94,7 @@ const PROPANE_GAL_MAX = 80;
 const RVGUIDE_ORIGIN = "https://www.rvguide.com";
 const RVUSA_ORIGIN = "https://www.rvusa.com";
 const RVTRADER_ORIGIN = "https://www.rvtrader.com";
-const RVUSA_LIBRARY = "http://library.rvusa.com";
+const RVUSA_LIBRARY = "https://library.rvusa.com";
 const JD_POWER_ORIGIN = "https://www.jdpower.com";
 
 export function slugSpecToken(raw: string): string {
@@ -193,6 +193,14 @@ export function specFallbackUrls(
   out.push({
     source: "oem-brochure",
     url: `${RVUSA_LIBRARY}/brochure/${year}-${titleSlug(identity.make)}-${titleSlug(identity.model)}.pdf`,
+  });
+  out.push({
+    source: "oem-brochure",
+    url: `${RVUSA_LIBRARY}/brochure/${titleSlug(identity.make)}${year}_${slugSpecToken(identity.model)}b.pdf`,
+  });
+  out.push({
+    source: "oem-brochure",
+    url: `${RVUSA_LIBRARY}/brochure/${titleSlug(identity.make)}${year}_${slugSpecToken(identity.model)}.pdf`,
   });
   if (isLineageSeriesF31Zw(identity)) {
     out.push({
@@ -463,6 +471,7 @@ export async function fetchSpecPage(
   url: string,
   timeoutMs = DEFAULT_TIMEOUT_MS,
   signal?: AbortSignal,
+  extractPdfText?: (buf: ArrayBuffer) => string,
 ): Promise<{ ok: boolean; text: string; url: string; contentType?: string }> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -485,7 +494,9 @@ export async function fetchSpecPage(
     const contentType = resp.headers.get("content-type") || "";
     if (/pdf/i.test(contentType) || /\.pdf(\?|$)/i.test(url)) {
       const buf = await resp.arrayBuffer();
-      const text = new TextDecoder("latin1").decode(buf);
+      const text = extractPdfText
+        ? extractPdfText(buf)
+        : new TextDecoder("latin1").decode(buf);
       return { ok: true, text, url: resp.url || url, contentType };
     }
     const text = await resp.text();
@@ -519,13 +530,16 @@ export async function runSpecFieldFallback(opts: {
   empty: readonly SpecFieldKey[];
   rvClass?: string;
   fetchPage?: FetchSpecPage;
+  extractPdfText?: (buf: ArrayBuffer) => string;
   signal?: AbortSignal;
 }): Promise<SpecFieldFill[]> {
   const empty = new Set(
     opts.empty.filter((k) => SPEC_ENGINE_OWNED_FIELDS.includes(k)),
   );
   if (!empty.size) return [];
-  const fetchPage = opts.fetchPage ?? ((url) => fetchSpecPage(url, DEFAULT_TIMEOUT_MS, opts.signal));
+  const fetchPage =
+    opts.fetchPage ??
+    ((url) => fetchSpecPage(url, DEFAULT_TIMEOUT_MS, opts.signal, opts.extractPdfText));
   const candidates = specFallbackUrls(opts.identity, opts.rvClass);
   const found: SpecFieldFill[] = [];
 

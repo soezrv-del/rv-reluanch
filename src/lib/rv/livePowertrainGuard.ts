@@ -5,21 +5,21 @@
  * transmission. Soft fields (overview, issues, market) stay unrestricted.
  */
 
-import type { LiveDossier } from "./liveDossier";
+import type { LiveDossier } from "./liveDossier.ts";
 import {
   findPowertrainCorrection,
   powertrainConflictsWithPin,
   type PowertrainCorrection,
-} from "./powertrainCorrections";
+} from "./powertrainCorrections.ts";
 import {
   findLocalSpecOverride,
   localOverrideAsPin,
-} from "./localSpecOverrides";
-import { engineConflictsWithChassis } from "./powertrainFamily";
+} from "./localSpecOverrides.ts";
+import { engineConflictsWithChassis } from "./powertrainFamily.ts";
 import {
   engineOmitsLoneTorque,
   extractOptionHpClasses,
-} from "./catalogHonesty";
+} from "./catalogHonesty.ts";
 
 export type PowertrainTrust =
   | "local"
@@ -52,7 +52,7 @@ export type GuardResult = {
 const GAS_ENGINE_RE =
   /\b(godzilla|triton|v10|6\.8\s*l|7\.3\s*l|ecoboost|f-?53|gasoline|gas\s*v8)\b/i;
 const DIESEL_ENGINE_RE =
-  /\b(cummins|isb|isl|isx|b6\.7|l9|x15|x12|power\s*stroke|duramax|diesel|mercedes|sprinter|om\d+)\b/i;
+  /\b(cummins|isb|isl|isx|b6\.7|l9|x15|x12|caterpillar|cat\s*c\d+|3126|power\s*stroke|duramax|diesel|mercedes|sprinter|om\d+)\b/i;
 const FLAGSHIP_DIESEL_RE =
   /\b(isl\s*8\.?9|l9\s*450|x15|x12\s*500|1[,.]?250\s*lb|450\s*hp)\b/i;
 const MID_DIESEL_RE = /\b(isb|b6\.7|340\s*hp|360\s*hp)\b/i;
@@ -121,7 +121,8 @@ function parseHpNum(v: string | number | null | undefined): number | null {
 function isEmptyEngine(engine: string | null | undefined): boolean {
   if (!engine) return true;
   const e = engine.trim();
-  if (!e || e === "—" || e === "N/A") return true;
+  if (!e || e === "—" || e === "-" || e === "N/A") return true;
+  if (/^confirm brochure/i.test(e)) return true;
   if (/^see chassis/i.test(e)) return true;
   if (/^updating/i.test(e)) return true;
   return e.length < 3;
@@ -409,19 +410,132 @@ export function resolveHardPowertrain(opts: {
   }
 
   // Hard-field lock: Live Grok never writes engine / HP / chassis / fuel /
-  // transmission. Empty catalog stays empty (unknown / EST) — no invented 450.
-  // Do not null a real catalog HP just because the engine string says "by year".
-  const trust: PowertrainTrust = base.engine ? "catalog" : "empty";
+  // transmission over a real catalog value or brochure pin. When a catalog
+  // cell is genuinely empty (or a placeholder like "Confirm brochure") and
+  // Live returns a validated, sourced value, fill only the empty fields.
   const dualRating = extractOptionHpClasses(base.engine).length >= 2;
+  const baseHard: HardPowertrain = {
+    ...base,
+    horsepower: dualRating ? null : base.horsepower,
+    torqueLbFt: engineOmitsLoneTorque(base.engine) ? null : base.torqueLbFt,
+  };
+
+  const live = opts.live?.live ? opts.live : null;
+  const hasEmptyHard =
+    !baseHard.engine ||
+    (baseHard.horsepower == null && !dualRating) ||
+    (baseHard.torqueLbFt == null && !engineOmitsLoneTorque(baseHard.engine)) ||
+    !baseHard.chassis ||
+    !baseHard.transmission ||
+    !baseHard.fuelType;
+
+  if (live && hasEmptyHard) {
+    const liveHasAny = Boolean(
+      !isEmptyEngine(live.engine) ||
+        (live.horsepower != null && live.horsepower > 0) ||
+        (live.torqueLbFt != null && live.torqueLbFt > 0) ||
+        (live.chassis && !isEmptyEngine(live.chassis)) ||
+        (live.transmission && !isEmptyEngine(live.transmission)),
+    );
+    const liveHasSource = Boolean(
+      live.sourcesNote &&
+        live.sourcesNote.trim().length >= 6 &&
+        !/^(?:nos+sources?|unsourced|none)$/i.test(live.sourcesNote.trim()),
+    );
+
+    if (liveHasAny) {
+      const reasons = validateLivePowertrain({
+        year: opts.year,
+        make: opts.make,
+        model: opts.model,
+        floorplan: opts.floorplan,
+        catalogFuelType: opts.catalog.fuelType,
+        catalogType: opts.catalog.type,
+        catalogEngine: base.engine,
+        catalogHp: base.horsepower,
+        live,
+        pin: null,
+      });
+      if (!liveHasSource) {
+        reasons.push("Live powertrain missing source attribution");
+      }
+      if (live.confidence === "low") {
+        reasons.push("Live powertrain confidence is low");
+      }
+      const nextEngine =
+        baseHard.engine || (!isEmptyEngine(live.engine) ? live.engine!.trim() : null);
+      const nextChassis =
+        baseHard.chassis || (!isEmptyEngine(live.chassis) ? live.chassis!.trim() : null);
+      if (
+        nextEngine &&
+        nextChassis &&
+        engineConflictsWithChassis(nextEngine, nextChassis, {
+          fuelType: baseHard.fuelType ?? live.fuelType ?? undefined,
+          type: opts.catalog.type,
+          modelEngine: nextEngine,
+        })
+      ) {
+        reasons.push("Live engine conflicts with chassis family");
+      }
+
+      if (reasons.length === 0) {
+        const mergedDual = extractOptionHpClasses(nextEngine).length >= 2;
+        const liveHp =
+          live.horsepower != null && Number.isFinite(live.horsepower) && live.horsepower > 0
+            ? Math.round(live.horsepower)
+            : null;
+        const liveTq =
+          live.torqueLbFt != null && Number.isFinite(live.torqueLbFt) && live.torqueLbFt > 0
+            ? Math.round(live.torqueLbFt)
+            : null;
+        const filled: HardPowertrain = {
+          engine: nextEngine,
+          horsepower: mergedDual ? null : (baseHard.horsepower ?? liveHp),
+          torqueLbFt: engineOmitsLoneTorque(nextEngine)
+            ? null
+            : (baseHard.torqueLbFt ?? liveTq),
+          chassis: nextChassis,
+          transmission:
+            baseHard.transmission ||
+            (!isEmptyEngine(live.transmission) ? live.transmission!.trim() : null),
+          fuelType:
+            baseHard.fuelType ||
+            (!isEmptyEngine(live.fuelType) ? live.fuelType!.trim() : null),
+        };
+        const changed =
+          filled.engine !== baseHard.engine ||
+          filled.horsepower !== baseHard.horsepower ||
+          filled.torqueLbFt !== baseHard.torqueLbFt ||
+          filled.chassis !== baseHard.chassis ||
+          filled.transmission !== baseHard.transmission ||
+          filled.fuelType !== baseHard.fuelType;
+        if (changed) {
+          return {
+            hard: filled,
+            trust: "live-validated",
+            liveRejectedReasons: [],
+            liveAccepted: true,
+            pin: null,
+          };
+        }
+      } else {
+        return {
+          hard: baseHard,
+          trust: baseHard.engine ? "catalog" : "empty",
+          liveRejectedReasons: reasons,
+          liveAccepted: false,
+          pin: null,
+        };
+      }
+    }
+  }
+
+  const trust: PowertrainTrust = baseHard.engine ? "catalog" : "empty";
   return {
-    hard: {
-      ...base,
-      horsepower: dualRating ? null : base.horsepower,
-      torqueLbFt: engineOmitsLoneTorque(base.engine) ? null : base.torqueLbFt,
-    },
+    hard: baseHard,
     trust,
     liveRejectedReasons: opts.live?.live
-      ? ["Hard powertrain locked to catalog/pin — Live may not write engine/HP/chassis/fuel"]
+      ? ["Hard powertrain held to catalog/pin — Live may not overwrite existing engine/HP/chassis/fuel"]
       : [],
     liveAccepted: false,
     pin: null,
