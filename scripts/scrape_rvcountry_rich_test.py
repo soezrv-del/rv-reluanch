@@ -212,6 +212,45 @@ def fake_site(stocks, fetched, kill_after=None):
     return opener
 
 
+def flaky(opener, fail_url_suffix, failures, exc=TimeoutError):
+    left = {"n": failures}
+
+    def wrapped(request, timeout=40):
+        if request.full_url.endswith(fail_url_suffix) and left["n"] > 0:
+            left["n"] -= 1
+            raise exc("The read operation timed out")
+        return opener(request, timeout=timeout)
+
+    return wrapped
+
+
+class RetryTest(unittest.TestCase):
+    def run_scrape(self, opener):
+        return scrape(opener=opener, sleep=lambda _s: None, pace=0, min_units=1, log=lambda _line: None)
+
+    def test_read_timeout_is_retried(self):
+        fetched: list = []
+        result = self.run_scrape(flaky(fake_site(["1", "2", "3"], fetched), "u-2", failures=2))
+        self.assertEqual(sorted(r["stock_number"] for r in result["rows"]), ["1", "2", "3"])
+
+    def test_gives_up_after_three_timeouts(self):
+        with self.assertRaises(TimeoutError):
+            self.run_scrape(flaky(fake_site(["1", "2"], []), "u-2", failures=3))
+
+    def test_block_is_not_retried(self):
+        calls = {"n": 0}
+
+        def opener(request, timeout=40):
+            calls["n"] += 1
+            return FakeResponse("Access denied", status=403)
+
+        from scrape_rvcountry_rich import ScrapeBlocked
+
+        with self.assertRaises(ScrapeBlocked):
+            self.run_scrape(opener)
+        self.assertEqual(calls["n"], 1)
+
+
 class ResumeTest(unittest.TestCase):
     def run_scrape(self, opener, checkpoint, now, max_age_s=6 * 3600):
         return scrape(
