@@ -1,17 +1,23 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { extractPdfTextFromBuffer } from "@/lib/rv/pdfTextExtract";
 import {
+  mergeSpecFills,
   runSpecFieldFallback,
   SPEC_ENGINE_OWNED_FIELDS,
   type SpecFieldFill,
   type SpecFieldKey,
 } from "@/lib/rv/specFieldFallback";
-import { persistSpecFallbackKnowledge } from "@/lib/rvgrok/specFallbackKnowledge";
+import {
+  loadSpecFallbackKnowledge,
+  persistSpecFallbackKnowledge,
+} from "@/lib/rvgrok/specFallbackKnowledge";
 
 /**
  * POST /api/rvfax/spec-fallback
  *
  * Field-only scrape for empty catalog cells. Catalog stays SoT.
- * Field-only scrape. No whole-coach rewrite.
+ * Reads saved Neon coach knowledge first, scrapes remaining empty fields
+ * from the internet, and persists sourced fills back to Neon for future lookups.
  */
 
 export const Route = createFileRoute("/api/rvfax/spec-fallback")({
@@ -25,7 +31,7 @@ export const Route = createFileRoute("/api/rvfax/spec-fallback")({
           floorplan?: string;
           empty?: SpecFieldKey[];
           rvClass?: string;
-          /** Live Voice desk only. Chat and Facts omit this. */
+          /** Persist sourced fills into shared Neon coach knowledge. */
           pinCoachKnowledge?: boolean;
           knowledgeQuery?: string;
         } = {};
@@ -54,25 +60,40 @@ export const Route = createFileRoute("/api/rvfax/spec-fallback")({
           return Response.json({ ok: true, fills: [] as SpecFieldFill[] });
         }
 
-        const fills = await runSpecFieldFallback({
-          identity: { year, make, model, floorplan },
-          empty,
-          rvClass: body.rvClass,
-        });
-        if (body.pinCoachKnowledge === true && fills.length) {
+        const identity = { year, make, model, floorplan };
+
+        // 1. Check shared Neon coach knowledge first so prior searches answer immediately.
+        const savedFills = await loadSpecFallbackKnowledge({ identity, empty });
+        const savedSet = new Set(savedFills.map((f) => f.field));
+        const remaining = empty.filter((f) => !savedSet.has(f));
+
+        // 2. Scrape only the fields still missing after Neon lookup.
+        const scrapedFills = remaining.length
+          ? await runSpecFieldFallback({
+              identity,
+              empty: remaining,
+              rvClass: body.rvClass,
+              extractPdfText: extractPdfTextFromBuffer,
+            })
+          : [];
+
+        // 3. Persist newly scraped, sourced fills to Neon for future searches.
+        if (body.pinCoachKnowledge === true && scrapedFills.length) {
           try {
             await persistSpecFallbackKnowledge({
-              identity: { year, make, model, floorplan },
+              identity,
               query:
                 typeof body.knowledgeQuery === "string"
                   ? body.knowledgeQuery
                   : "",
-              fills,
+              fills: scrapedFills,
             });
           } catch {
             /* fills still return — pin is fail-soft */
           }
         }
+
+        const fills = mergeSpecFills(savedFills, scrapedFills);
         return Response.json({ ok: true, fills });
       },
     },

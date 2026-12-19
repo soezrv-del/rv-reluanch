@@ -540,6 +540,8 @@ export function RvDetail({
         floorplan,
         empty,
         rvClass: data.type,
+        pinCoachKnowledge: true,
+        knowledgeQuery: [year, make, model, floorplan, ...empty].filter(Boolean).join(" "),
       },
       ctrl.signal,
     ).then((fills) => {

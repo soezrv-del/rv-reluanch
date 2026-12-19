@@ -14,6 +14,14 @@ import {
 } from "@/lib/rv/promptRules";
 import { findOemFloorplanSpec } from "@/lib/rv/floorplanSpecs";
 import { dryWeightLbsFromNotes } from "@/lib/rv/factsDossierGapPlan";
+import { validateLivePowertrain } from "@/lib/rv/livePowertrainGuard";
+import {
+  applyCoachKnowledgeToDossier,
+  isCatalogPlaceholder,
+  loadDossierKnowledge,
+  mergeCoachKnowledgeIntoCandidate,
+  persistDossierKnowledge,
+} from "@/lib/rv/dossierKnowledge";
 import {
   DOSSIER_EXTRACT_CALL_MAX_MS,
   DOSSIER_FAILURE_TTL_MS,
@@ -609,19 +617,32 @@ function applyCatalogCandidateTruth(
   // Pin applied separately; still use candidate when no pin
   if (pin) return d;
 
+  // Catalog values always win over Live; Live may only fill genuinely empty or
+  // placeholder ("Confirm brochure" / "—") fields after passing validation.
   const canOverride = false;
 
-  const catEngine = candidate.engine?.trim() || null;
+  const catEngine = !isCatalogPlaceholder(candidate.engine)
+    ? candidate.engine!.trim()
+    : null;
   const catHp = parseHpCandidate(candidate.horsepower);
-  const catChassis = candidate.chassis?.trim() || null;
-  const catTrans = candidate.transmission?.trim() || null;
-  const catFuel = candidate.fuelType?.trim() || null;
+  const catChassis = !isCatalogPlaceholder(candidate.chassis)
+    ? candidate.chassis!.trim()
+    : null;
+  const catTrans = !isCatalogPlaceholder(candidate.transmission)
+    ? candidate.transmission!.trim()
+    : null;
+  const catFuel = !isCatalogPlaceholder(candidate.fuelType)
+    ? candidate.fuelType!.trim()
+    : null;
 
-  let engine = d.engine;
+  let engine = !isCatalogPlaceholder(d.engine) ? d.engine!.trim() : null;
   let horsepower = d.horsepower;
-  let chassis = d.chassis;
-  let transmission = d.transmission;
-  let fuelType = d.fuelType;
+  let torqueLbFt = d.torqueLbFt;
+  let chassis = !isCatalogPlaceholder(d.chassis) ? d.chassis!.trim() : null;
+  let transmission = !isCatalogPlaceholder(d.transmission)
+    ? d.transmission!.trim()
+    : null;
+  let fuelType = !isCatalogPlaceholder(d.fuelType) ? d.fuelType!.trim() : null;
   let notes = d.sourcesNote;
 
   const liveConflictsCandidate =
@@ -636,40 +657,67 @@ function applyCatalogCandidateTruth(
 
   if (catEngine) {
     if (!engine || liveConflictsCandidate || !canOverride) {
-      // Keep candidate when live empty, conflicts, or not allowed to override
-      if (!canOverride || !engine || liveConflictsCandidate) {
-        engine = catEngine;
-        if (catHp != null) horsepower = catHp;
-        if (catChassis) chassis = catChassis;
-        if (catTrans) transmission = catTrans;
-        if (catFuel) fuelType = catFuel;
-        if (liveConflictsCandidate || !canOverride) {
-          notes = [
-            notes,
-            "Hard powertrain held to year-band catalog candidate (Live override not allowed without high confidence + OEM sources).",
-          ]
-            .filter(Boolean)
-            .join(" ");
-        }
+      engine = catEngine;
+      if (catHp != null) horsepower = catHp;
+      if (catChassis) chassis = catChassis;
+      if (catTrans) transmission = catTrans;
+      if (catFuel) fuelType = catFuel;
+      if (liveConflictsCandidate) {
+        notes = [
+          notes,
+          "Hard powertrain held to year-band catalog candidate (Live conflicted with catalog fuel/engine family).",
+        ]
+          .filter(Boolean)
+          .join(" ");
       }
     }
-  } else if (catHp != null && (horsepower == null || horsepower <= 0)) {
-    horsepower = catHp;
+  } else {
+    // Catalog engine is empty or placeholder — validate Live powertrain before keeping it.
+    const liveReasons = validateLivePowertrain({
+      year: d.year,
+      make: d.make,
+      model: d.model,
+      floorplan: d.floorplan || undefined,
+      catalogFuelType: catFuel,
+      catalogType: candidate.type,
+      catalogEngine: null,
+      catalogHp: catHp,
+      live: {
+        engine,
+        horsepower,
+        chassis,
+        transmission,
+        fuelType,
+        torqueLbFt,
+        confidence: d.confidence,
+      },
+      pin: null,
+    });
+    if (liveReasons.length > 0) {
+      engine = null;
+      horsepower = catHp;
+      torqueLbFt = null;
+      notes = [notes, `Rejected unvalidated live powertrain (${liveReasons[0]})`]
+        .filter(Boolean)
+        .join(" · ");
+    } else if (catHp != null && (horsepower == null || horsepower <= 0)) {
+      horsepower = catHp;
+    }
   }
 
-  // Always fill empties from candidate
-  if ((!engine || engine === "—") && catEngine) engine = catEngine;
+  // Always fill empties from non-placeholder catalog candidate
+  if (!engine && catEngine) engine = catEngine;
   if ((horsepower == null || horsepower <= 0) && catHp != null)
     horsepower = catHp;
-  if ((!chassis || chassis === "—") && catChassis) chassis = catChassis;
-  if ((!transmission || transmission === "—") && catTrans)
-    transmission = catTrans;
+  if (!chassis && catChassis) chassis = catChassis;
+  if (!transmission && catTrans) transmission = catTrans;
   if (!fuelType && catFuel) fuelType = catFuel;
 
   return {
     ...d,
     engine,
     horsepower,
+    torqueLbFt,
     chassis,
     transmission,
     fuelType,
@@ -917,12 +965,23 @@ export const Route = createFileRoute("/api/rvfax/dossier")({
             const key =
               `${CACHE_VER}|${year}|${make}|${model}|${floorplan}`.toLowerCase();
             const hit = cache.get(key);
+            const savedKnowledge = await loadDossierKnowledge({
+              year,
+              make,
+              model,
+              floorplan,
+            });
+            const mergedKnowledge = mergeCoachKnowledgeIntoCandidate(
+              catalogCandidate,
+              savedKnowledge,
+            );
+            const effectiveCandidate = mergedKnowledge.candidate;
             const cachedPlan = planFactsDossierResearch({
               year,
               make,
               model,
               floorplan,
-              candidate: catalogCandidate,
+              candidate: effectiveCandidate,
             });
             if (
               hit &&
@@ -930,8 +989,9 @@ export const Route = createFileRoute("/api/rvfax/dossier")({
               shouldServeFactsDossierCache(cachedPlan)
             ) {
               let data = applyOemGroundTruth({ ...hit.data, cached: true });
-              data = applyCatalogCandidateTruth(data, catalogCandidate);
+              data = applyCatalogCandidateTruth(data, effectiveCandidate);
               data = applyBrochurePin(data);
+              data = applyCoachKnowledgeToDossier(data, savedKnowledge);
               return Response.json({
                 data,
                 meta: {
@@ -949,7 +1009,7 @@ export const Route = createFileRoute("/api/rvfax/dossier")({
               make,
               model,
               floorplan,
-              candidate: catalogCandidate,
+              candidate: effectiveCandidate,
             });
 
             if (!twoStep) {
@@ -1007,8 +1067,9 @@ export const Route = createFileRoute("/api/rvfax/dossier")({
             }
 
             parsed = applyOemGroundTruth(parsed);
-            parsed = applyCatalogCandidateTruth(parsed, catalogCandidate);
+            parsed = applyCatalogCandidateTruth(parsed, effectiveCandidate);
             parsed = applyBrochurePin(parsed);
+            parsed = applyCoachKnowledgeToDossier(parsed, savedKnowledge);
             if (twoStep.soft) {
               parsed = mergeSoftFieldsIntoDossier(parsed, twoStep.soft);
               parsed = applyBrochurePin(parsed);
@@ -1027,6 +1088,16 @@ export const Route = createFileRoute("/api/rvfax/dossier")({
               };
             }
 
+            // Persist validated, sourced findings to Neon rvgrok_coach_knowledge
+            // so future lookups on Vercel immediately reuse them.
+            if (twoStep.kind !== "catalog") {
+              await persistDossierKnowledge({
+                identity: { year, make, model, floorplan },
+                dossier: parsed,
+                researchNotes: twoStep.research,
+              });
+            }
+
             const remainingHardGaps = planFactsDossierResearch({
               year,
               make,
@@ -1042,15 +1113,7 @@ export const Route = createFileRoute("/api/rvfax/dossier")({
             ) {
               cache.set(key, {
                 at: Date.now(),
-                data: {
-                  ...parsed,
-                  engine: null,
-                  horsepower: null,
-                  torqueLbFt: null,
-                  chassis: null,
-                  transmission: null,
-                  fuelType: null,
-                },
+                data: parsed,
                 model: twoStep.model,
               });
             }
