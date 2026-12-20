@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { denyUnlessWhitelisted } from "@/lib/access/httpGate";
 import {
   fetchJdPowerPublicEstimate,
   isJdPowerBlendEligible,
@@ -41,6 +42,8 @@ export const Route = createFileRoute("/api/rvfax/public-comps")({
   server: {
     handlers: {
       POST: async ({ request }) => {
+        const denied = await denyUnlessWhitelisted(request);
+        if (denied) return denied;
         let body: {
           year?: string | number;
           make?: string;

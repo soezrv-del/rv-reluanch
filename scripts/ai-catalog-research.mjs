@@ -89,7 +89,12 @@ async function researchOne(coach) {
   };
   const resp = await fetch(`${BASE}/api/rvfax/catalog-research`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      // /api/rvfax/catalog-research is whitelist-gated; set ACCESS_PHONE to an approved number.
+      ...(process.env.ACCESS_PHONE ? { "x-access-phone": process.env.ACCESS_PHONE } : {}),
+    },
     body: JSON.stringify(body),
   });
   const json = await resp.json().catch(() => ({}));

@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { DEFAULT_WORKER_URL } from "@/lib/rvgrok/types";
+import { denyUnlessWhitelisted } from "@/lib/access/httpGate";
 import {
   COMPARE_SYSTEM_PROMPT,
   FINDINGS_NOT_GUESSES_RULE,
@@ -161,6 +162,8 @@ export const Route = createFileRoute("/api/rvfax/compare")({
   server: {
     handlers: {
       POST: async ({ request }) => {
+        const denied = await denyUnlessWhitelisted(request);
+        if (denied) return denied;
         let body: { coaches?: CoachIn[] } = {};
         try {
           body = (await request.json()) as typeof body;

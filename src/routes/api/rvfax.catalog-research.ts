@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { denyUnlessWhitelisted } from "@/lib/access/httpGate";
 import { DEFAULT_WORKER_URL } from "@/lib/rvgrok/types";
 import {
   finalizePatch,
@@ -258,6 +259,8 @@ export const Route = createFileRoute("/api/rvfax/catalog-research")({
   server: {
     handlers: {
       POST: async ({ request }) => {
+        const denied = await denyUnlessWhitelisted(request);
+        if (denied) return denied;
         try {
           const body = (await request.json()) as {
             make?: string;

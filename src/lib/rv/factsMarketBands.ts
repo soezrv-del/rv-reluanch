@@ -153,13 +153,16 @@ export async function fetchFactsMarketLive(
     return { status: "gap", comps: null, jdPower: null };
   }
   try {
+    // Approved-phone header: /api/rvfax/public-comps is whitelist-gated.
+    // Dynamic import keeps the access client out of any server chunk.
+    const { accessHeaders } = await import("../access/client.ts");
     const resp = await fetch("/api/rvfax/public-comps", {
       method: "POST",
       cache: "no-store",
-      headers: {
+      headers: accessHeaders({
         "Content-Type": "application/json",
         Accept: "application/json",
-      },
+      }),
       body: JSON.stringify({
         year: input.year.trim(),
         make: input.make.trim(),
