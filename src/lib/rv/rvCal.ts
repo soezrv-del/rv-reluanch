@@ -1,3 +1,4 @@
+import { Capacitor } from "@capacitor/core";
 /**
  * RvCal loan math, credit bands, formatting, PDF report.
  * ZIP tax + lenders live in sibling modules (re-exported here for the UI).
@@ -525,8 +526,200 @@ export function buildPdfReportHtml(opts: {
 }
 
 const PAYMENT_REPORT_OVERLAY_ID = "rvcal-payment-report-overlay";
+const PAYMENT_REPORT_PRINT_ID = "rvcal-payment-report-print";
+const PAYMENT_REPORT_PRINT_STYLE_ID = "rvcal-payment-report-print-style";
 
 let paymentReportEscape: ((e: KeyboardEvent) => void) | null = null;
+
+export type PaymentQuoteInput = {
+  price: number;
+  loan: LoanResult;
+  downPct: number;
+  stateLabel: string;
+  credit: string;
+};
+
+/** Plain-text version of the payment breakdown, for Text (SMS), Share, and Copy. */
+export function buildPaymentQuoteText(opts: PaymentQuoteInput): string {
+  const { price, loan, downPct, stateLabel, credit } = opts;
+  const termYears = loan.termMonths / 12;
+  const termLabel = Number.isInteger(termYears)
+    ? `${loan.termMonths} months (${termYears} yr)`
+    : `${loan.termMonths} months`;
+  const downLabel = Number.isInteger(downPct) ? `${downPct}` : downPct.toFixed(1);
+  const lines = [
+    "RvFOX Payment Quote",
+    `${stateLabel} - Credit: ${credit}`,
+    "",
+    `Est. Monthly: ${formatMoney(loan.monthlyPayment, 2)}/mo`,
+    `${termLabel} at ${formatPct(loan.apr)} APR, ${downLabel}% down`,
+    "",
+    `Vehicle Price: ${formatMoney(price)}`,
+    `Sales Tax: ${formatMoney(loan.taxAmount)}`,
+    `Registration: ${formatMoney(loan.registrationFees)}`,
+  ];
+  if (loan.negativeEquity > 0) lines.push(`Negative Equity: +${formatMoney(loan.negativeEquity)}`);
+  if (loan.equity > 0) lines.push(`Trade Equity Applied: -${formatMoney(loan.equity)}`);
+  lines.push(
+    `Down Payment: -${formatMoney(loan.downPayment)}`,
+    `Amount Financed: ${formatMoney(loan.amountFinanced)}`,
+    `Total of Payments: ${formatMoney(loan.totalPaid, 2)}`,
+    `Total Interest: ${formatMoney(loan.totalInterest, 2)}`,
+    "",
+    "Estimates only - not a credit offer. Confirm rates and fees with a dealer or lender.",
+  );
+  return lines.join("\n");
+}
+
+/** Pull readable text out of the report HTML (fallback when no quote text is passed). */
+export function paymentReportHtmlToText(html: string): string {
+  return html
+    .replace(/<!DOCTYPE[^>]*>/i, "")
+    .replace(/<(style|script|head)[\s\S]*?<\/\1>/gi, "")
+    .replace(/<\/(p|div|h1|h2|li|tr)>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#(\d+);/g, (_, n: string) => String.fromCharCode(Number(n)))
+    .split("\n")
+    .map((l) => l.replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .join("\n");
+}
+
+/** sms: link that opens Messages with the quote pre-filled (iOS uses "&body=", others "?body="). */
+export function paymentQuoteSmsHref(text: string, userAgent: string): string {
+  const iosLike = /iPad|iPhone|iPod/.test(userAgent);
+  const sep = iosLike ? "&" : "?";
+  return `sms:${sep}body=${encodeURIComponent(text)}`;
+}
+
+function isNativeShell(): boolean {
+  try {
+    return Capacitor.isNativePlatform();
+  } catch {
+    return false;
+  }
+}
+
+function isIOSDevice(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return (
+    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+  );
+}
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.cssText = "position:fixed;left:-9999px;top:0;";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+}
+
+function isShareAbort(e: unknown): boolean {
+  if (!e || typeof e !== "object") return false;
+  const name = "name" in e ? String((e as { name: unknown }).name) : "";
+  const message = "message" in e ? String((e as { message: unknown }).message) : "";
+  return name === "AbortError" || /AbortError|cancel/i.test(message);
+}
+
+/** One-page PDF of the quote (pdf-lib, lazy-loaded). The iOS share sheet offers Print for PDFs. */
+export async function buildPaymentQuotePdf(text: string): Promise<Uint8Array> {
+  const { PDFDocument, StandardFonts, rgb } = await import("pdf-lib");
+  const pdf = await PDFDocument.create();
+  const page = pdf.addPage([612, 792]);
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const safe = (l: string) =>
+    l
+      .replace(/[\u2212\u2013\u2014]/g, "-")
+      .replace(/[\u2018\u2019]/g, "'")
+      .replace(/[^\x20-\x7e\xa0-\xff]/g, "-");
+  let y = 740;
+  text.split("\n").forEach((raw, i) => {
+    const line = safe(raw);
+    if (!line) {
+      y -= 12;
+      return;
+    }
+    const title = i === 0;
+    const big = line.startsWith("Est. Monthly:");
+    page.drawText(line.slice(0, 110), {
+      x: 48,
+      y,
+      size: title ? 20 : big ? 18 : 12,
+      font: title || big ? bold : font,
+      color: title ? rgb(0.54, 0.44, 0.06) : rgb(0.07, 0.07, 0.07),
+    });
+    y -= title ? 32 : big ? 28 : 18;
+  });
+  return pdf.save();
+}
+
+function removePrintRoot(): void {
+  document.getElementById(PAYMENT_REPORT_PRINT_ID)?.remove();
+  document.getElementById(PAYMENT_REPORT_PRINT_STYLE_ID)?.remove();
+}
+
+/**
+ * Print the report from the TOP-LEVEL page, not the iframe.
+ * iframe.contentWindow.print() is ignored by iOS Safari / WKWebView.
+ * The report body is copied into a hidden top-level node that is the only
+ * thing shown under @media print.
+ */
+export function printPaymentReportTopLevel(html: string): void {
+  removePrintRoot();
+  const bodyMatch = html.match(/<body[^>]*>([\s\S]*)<\/body>/i);
+  const styleMatch = html.match(/<style[^>]*>([\s\S]*?)<\/style>/i);
+  const root = document.createElement("div");
+  root.id = PAYMENT_REPORT_PRINT_ID;
+  root.innerHTML = bodyMatch ? bodyMatch[1] : html;
+  const style = document.createElement("style");
+  style.id = PAYMENT_REPORT_PRINT_STYLE_ID;
+  const reportCss = styleMatch
+    ? styleMatch[1].replace(/(^|})\s*body\s*\{/g, `$1#${PAYMENT_REPORT_PRINT_ID}{`)
+    : "";
+  style.textContent =
+    `#${PAYMENT_REPORT_PRINT_ID}{display:none}` +
+    "@media print{" +
+    `body>*:not(#${PAYMENT_REPORT_PRINT_ID}){display:none!important}` +
+    `#${PAYMENT_REPORT_PRINT_ID}{display:block!important;position:static!important}` +
+    reportCss +
+    `#${PAYMENT_REPORT_PRINT_ID}{background:#fff!important;color:#111!important;padding:0!important;max-width:none!important}` +
+    "}";
+  document.head.append(style);
+  document.body.append(root);
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    window.removeEventListener("afterprint", cleanup);
+    removePrintRoot();
+  };
+  window.addEventListener("afterprint", cleanup);
+  window.scrollTo(0, 0);
+  window.print();
+  // iOS Safari does not always fire afterprint; clean up lazily.
+  window.setTimeout(cleanup, 60_000);
+}
 
 /** Close the in-app payment report (idempotent). */
 export function closePaymentReport(): void {
@@ -536,16 +729,20 @@ export function closePaymentReport(): void {
     paymentReportEscape = null;
   }
   document.getElementById(PAYMENT_REPORT_OVERLAY_ID)?.remove();
+  removePrintRoot();
 }
 
 /**
- * Show the printable payment breakdown in-app.
+ * Show the payment breakdown in-app.
  * `window.open` + `document.write` is a no-op in Capacitor / WKWebView
- * and is often blocked in the web preview — do not use that path.
+ * and is often blocked in the web preview - do not use that path.
+ *
+ * Bottom bar: Share (opens Text / Share / Print / Copy choices) + Done.
  */
-export function openPaymentReport(html: string): boolean {
+export function openPaymentReport(html: string, quoteText?: string): boolean {
   if (typeof document === "undefined") return false;
   closePaymentReport();
+  const quote = (quoteText && quoteText.trim()) || paymentReportHtmlToText(html);
 
   const overlay = document.createElement("div");
   overlay.id = PAYMENT_REPORT_OVERLAY_ID;
@@ -575,24 +772,183 @@ export function openPaymentReport(html: string): boolean {
     return b;
   };
 
-  const printBtn = mk("Print", true);
+  const shareBtn = mk("Share", true);
+  shareBtn.setAttribute("aria-haspopup", "dialog");
+  shareBtn.setAttribute("aria-expanded", "false");
   const doneBtn = mk("Done");
-  printBtn.onclick = () => {
+  doneBtn.onclick = () => closePaymentReport();
+  bar.append(shareBtn, doneBtn);
+
+  // Share choices sheet: Text / Share / Print / Copy.
+  const sheet = document.createElement("div");
+  sheet.setAttribute("role", "dialog");
+  sheet.setAttribute("aria-label", "Share payment quote");
+  sheet.hidden = true;
+  sheet.style.cssText =
+    "display:none;flex-direction:column;gap:8px;padding:12px 14px;padding-bottom:max(12px,env(safe-area-inset-bottom));background:#111;border-top:1px solid rgba(255,255,255,.12);";
+
+  const status = document.createElement("p");
+  status.setAttribute("role", "status");
+  status.style.cssText =
+    "margin:0;min-height:16px;text-align:center;font:600 12px system-ui,sans-serif;color:#c9a227;";
+  const setStatus = (msg: string) => {
+    status.textContent = msg;
+  };
+
+  const option = (label: string, sub: string) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.style.cssText =
+      "display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;min-height:48px;padding:8px 14px;border:0;border-radius:12px;background:rgba(255,255,255,.10);color:#fff;text-align:left;font:800 15px system-ui,sans-serif;";
+    const t = document.createElement("span");
+    t.textContent = label;
+    const s = document.createElement("span");
+    s.textContent = sub;
+    s.style.cssText = "font:500 11px system-ui,sans-serif;color:rgba(255,255,255,.6);";
+    b.append(t, s);
+    return b;
+  };
+
+  const textBtn = option("Text", "Open Messages with the quote filled in");
+  const socialBtn = option("Share", "Messages, Mail, social apps, AirDrop");
+  const printBtn = option("Print", "Print or save as PDF");
+  const copyBtn = option("Copy", "Copy the quote to paste anywhere");
+  const cancelBtn = mk("Cancel");
+  cancelBtn.style.width = "100%";
+
+  const setSheetOpen = (open: boolean) => {
+    sheet.hidden = !open;
+    sheet.style.display = open ? "flex" : "none";
+    bar.style.display = open ? "none" : "flex";
+    shareBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) setStatus("");
+  };
+  shareBtn.onclick = () => setSheetOpen(true);
+  cancelBtn.onclick = () => setSheetOpen(false);
+
+  // Pre-build the PDF so Print inside the native app can open the share
+  // sheet straight from the tap (iOS drops user activation after an await).
+  let pdfFile: File | null = null;
+  let pdfPending: Promise<File | null> | null = null;
+  const ensurePdf = (): Promise<File | null> => {
+    pdfPending ??=
+      typeof File === "function"
+        ? buildPaymentQuotePdf(quote)
+            .then((bytes) => {
+              pdfFile = new File([new Uint8Array(bytes)], "RvFOX-Payment-Quote.pdf", {
+                type: "application/pdf",
+              });
+              return pdfFile;
+            })
+            .catch(() => null)
+        : Promise.resolve(null);
+    return pdfPending;
+  };
+  void ensurePdf();
+
+  const nativeShare = async (data: ShareData): Promise<"shared" | "cancelled" | "failed"> => {
+    if (typeof navigator.share !== "function") return "failed";
     try {
-      iframe.contentWindow?.focus();
-      iframe.contentWindow?.print();
-    } catch {
-      /* print may be unavailable in some WebViews; the overlay still shows the breakdown */
+      await navigator.share(data);
+      return "shared";
+    } catch (e) {
+      return isShareAbort(e) ? "cancelled" : "failed";
     }
   };
-  doneBtn.onclick = () => closePaymentReport();
-  bar.append(printBtn, doneBtn);
 
-  overlay.append(iframe, bar);
+  textBtn.onclick = () => {
+    if (isIOSDevice() || /Android/i.test(navigator.userAgent)) {
+      const a = document.createElement("a");
+      a.href = paymentQuoteSmsHref(quote, navigator.userAgent);
+      a.style.display = "none";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      return;
+    }
+    void copyText(quote).then((ok) =>
+      setStatus(ok ? "Quote copied - paste it into a text or email." : "Could not copy the quote."),
+    );
+  };
+
+  socialBtn.onclick = () => {
+    void nativeShare({ title: "RvFOX Payment Quote", text: quote }).then(async (res) => {
+      if (res === "shared" || res === "cancelled") return;
+      const ok = await copyText(quote);
+      setStatus(ok ? "Sharing isn't available here - quote copied instead." : "Could not share the quote.");
+    });
+  };
+
+  const sharePdfForPrint = async (file: File | null) => {
+    if (file && typeof navigator.canShare === "function") {
+      const payload: ShareData = { files: [file], title: "RvFOX Payment Quote" };
+      let can = false;
+      try {
+        can = navigator.canShare(payload);
+      } catch {
+        can = false;
+      }
+      if (can) {
+        const res = await nativeShare(payload);
+        if (res === "shared") {
+          setStatus("Pick Print in the share sheet.");
+          return;
+        }
+        if (res === "cancelled") return;
+      }
+    }
+    // Desktop browsers without file sharing: download the PDF instead.
+    if (file && !isIOSDevice() && !isNativeShell()) {
+      try {
+        const href = URL.createObjectURL(file);
+        const a = document.createElement("a");
+        a.href = href;
+        a.download = file.name;
+        a.click();
+        window.setTimeout(() => URL.revokeObjectURL(href), 30_000);
+        setStatus("PDF downloaded.");
+        return;
+      } catch {
+        /* fall through */
+      }
+    }
+    const res = await nativeShare({ title: "RvFOX Payment Quote", text: quote });
+    if (res === "shared" || res === "cancelled") return;
+    const ok = await copyText(quote);
+    setStatus(ok ? "Printing isn't available here - quote copied instead." : "Printing isn't available here.");
+  };
+
+  printBtn.onclick = () => {
+    // The Capacitor WKWebView cannot open the print dialog at all, so hand a
+    // PDF to the iOS share sheet, which includes Print / Save to Files.
+    if (isNativeShell()) {
+      if (pdfFile) void sharePdfForPrint(pdfFile);
+      else void ensurePdf().then((f) => sharePdfForPrint(f));
+      return;
+    }
+    try {
+      printPaymentReportTopLevel(html);
+    } catch {
+      void ensurePdf().then((f) => sharePdfForPrint(f));
+    }
+  };
+
+  copyBtn.onclick = () => {
+    void copyText(quote).then((ok) => setStatus(ok ? "Quote copied." : "Could not copy the quote."));
+  };
+
+  sheet.append(status, textBtn, socialBtn, printBtn, copyBtn, cancelBtn);
+
+  overlay.append(iframe, sheet, bar);
   document.body.append(overlay);
 
   paymentReportEscape = (e: KeyboardEvent) => {
-    if (e.key === "Escape") closePaymentReport();
+    if (e.key !== "Escape") return;
+    if (!sheet.hidden) {
+      setSheetOpen(false);
+      return;
+    }
+    closePaymentReport();
   };
   document.addEventListener("keydown", paymentReportEscape);
   return true;
