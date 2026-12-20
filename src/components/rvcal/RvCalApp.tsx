@@ -593,7 +593,8 @@ export function RvCalApp() {
       loan,
       downPct,
       stateLabel,
-      credit: creditLabel(credit)
+      credit: creditLabel(credit),
+      unitLabel: coachLabel,
     });
     openPaymentReport(html);
   };
