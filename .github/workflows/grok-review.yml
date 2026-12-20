@@ -13,7 +13,11 @@ concurrency:
 
 jobs:
   review:
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    # Skip the daily RV Country own-lot snapshot PRs (data-only, ~1-2/day) so they
+    # don't spend xAI API credits on a review.
+    if: >-
+      ${{ github.event.pull_request.head.repo.full_name == github.repository &&
+      !startsWith(github.event.pull_request.head.ref, 'chore/own-lot-') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5

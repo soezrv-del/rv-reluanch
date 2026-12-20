@@ -720,12 +720,16 @@ export async function fetchPublicMarketSources(
     return { comps: null, jdPower: null };
   }
   try {
+    // Approved-phone header: /api/rvfax/public-comps is whitelist-gated.
+    // Dynamic import keeps the access client out of the server route chunk
+    // (this module is imported by /api/rvfax/public-comps).
+    const { accessHeaders } = await import("../access/client.ts");
     const resp = await fetch("/api/rvfax/public-comps", {
       method: "POST",
-      headers: {
+      headers: accessHeaders({
         "Content-Type": "application/json",
         Accept: "application/json",
-      },
+      }),
       body: JSON.stringify({
         year: input.year.trim(),
         make: input.make.trim(),
