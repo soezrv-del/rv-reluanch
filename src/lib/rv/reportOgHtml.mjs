@@ -50,7 +50,7 @@ export function reportMetaTags(meta) {
   const description = escapeHtml(meta.description);
   const image = escapeHtml(meta.image);
   const url = escapeHtml(meta.url);
-  const site = escapeHtml(meta.siteName || "RvFAX");
+  const site = escapeHtml(meta.siteName || "RvFOX");
   return [
     `<meta property="og:type" content="website">`,
     `<meta property="og:site_name" content="${site}">`,

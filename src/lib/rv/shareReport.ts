@@ -39,8 +39,7 @@ export function reportShareIconLinks(): Array<{
   ];
 }
 export const REPORT_SITE_LABEL = "rvmax.app";
-export const REPORT_FOOTER_NOTE =
-  "Specs should be confirmed on the unit sticker.";
+export const REPORT_FOOTER_NOTE = "© RvFOX · rvmax.app";
 export const REPORT_EYEBROW = "Vehicle report";
 
 export type ReportRow = { label: string; value: string };
@@ -232,7 +231,7 @@ function finishReport(
     ...partial,
     eyebrow: REPORT_EYEBROW,
     shareTitle: partial.title,
-    shareText: `${partial.title} — RvFAX vehicle report`,
+    shareText: `${partial.title} — RvFOX vehicle report`,
     footerNote: REPORT_FOOTER_NOTE,
     siteLabel: REPORT_SITE_LABEL,
     siteUrl: REPORT_SITE_URL,
@@ -391,5 +390,29 @@ export function buildUnitShareReport(
 export function reportDescription(report: ShareReport): string {
   const bits = report.headlines.slice(0, 3).map((row) => `${row.label} ${row.value}`);
   const lead = bits.join(" · ");
-  return lead ? `${report.title}. ${lead}.` : `${report.title}. RvFAX vehicle report.`;
+  return lead ? `${report.title}. ${lead}.` : `${report.title}. RvFOX vehicle report.`;
+}
+
+export type ReportPill = { label: string; value: string; tone: "neutral" | "warn" | "good" };
+
+/**
+ * Highlight pills built only from rows the report already carries
+ * (condition, status, warranty). Nothing is invented: no row, no pill.
+ */
+export function reportHighlightPills(report: ShareReport): ReportPill[] {
+  const pills: ReportPill[] = [];
+  const seen = new Set<string>();
+  for (const section of report.sections) {
+    for (const row of section.rows) {
+      const label = row.label.trim();
+      const value = row.value.trim();
+      if (!value || isOmittedReportValue(value)) continue;
+      if (/^(condition|status|warranty)$/i.test(label) && !seen.has(label.toLowerCase())) {
+        seen.add(label.toLowerCase());
+        const tone: ReportPill["tone"] = /^condition$/i.test(label) ? "good" : "neutral";
+        pills.push({ label, value, tone });
+      }
+    }
+  }
+  return pills.slice(0, 4);
 }
