@@ -10,6 +10,7 @@ import {
   type FactsReportSearch,
   type ShareReport,
 } from "@/lib/rv/shareReport";
+import { coachPaymentFromSearch, withCoachPayment } from "@/lib/rv/coachPaymentQuote";
 
 export const Route = createFileRoute("/report/facts")({
   validateSearch: (search: Record<string, unknown>): FactsReportSearch =>
@@ -54,13 +55,14 @@ function FactsReportRoute() {
         return;
       }
       setReport(
-        buildFactsShareReport({
+        withCoachPayment(buildFactsShareReport({
           year: search.year,
           make: search.make,
           series: search.series,
           floorplan: search.floorplan,
           spec,
-        }),
+        }), coachPaymentFromSearch(search.payment ?? {})),
+
       );
       setMissing(undefined);
       setPending(false);
@@ -68,7 +70,7 @@ function FactsReportRoute() {
     return () => {
       cancel = true;
     };
-  }, [search.floorplan, search.make, search.series, search.year]);
+  }, [search.floorplan, search.make, search.series, search.year, search.payment]);
 
   return (
     <ShareReportPage report={report} pending={pending} missing={missing} />

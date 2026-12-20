@@ -138,6 +138,8 @@ export type FactsReportSearch = {
   series: string;
   year?: number;
   floorplan: string;
+  /** Payment carried on the link when the sharer included Payment. */
+  payment?: Record<string, string>;
 };
 
 /** Route search for /report/facts. Year is a number so the URL stays year=2026. */
@@ -149,6 +151,13 @@ export function factsReportSearch(search: Record<string, unknown>): FactsReportS
     floorplan: plainQueryText(search.floorplan),
   };
   if (year != null) next.year = year;
+  if (String(search.pay ?? "") === "1") {
+    const payment: Record<string, string> = { pay: "1" };
+    for (const k of ["pprice", "pdown", "pdownamt", "papr", "pterm", "pmo", "pfin", "ptax", "preg", "pint", "ptotal"]) {
+      if (search[k] != null) payment[k] = String(search[k]);
+    }
+    next.payment = payment;
+  }
   return next;
 }
 
