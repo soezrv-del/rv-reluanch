@@ -467,71 +467,106 @@ function escapeReportText(s: string): string {
     .replace(/"/g, "&quot;");
 }
 
-/** Share/report label: drop the "Enter ZIP for tax" UI prompt; never print a placeholder. */
-function shareStateLabel(stateLabel: string): string {
-  const t = (stateLabel || "").trim();
-  return /enter\s+zip/i.test(t) ? "" : t;
-}
-
-function shareMetaLine(stateLabel: string, credit: string, generated?: string): string {
-  return [shareStateLabel(stateLabel), credit ? `Credit: ${escapeReportText(credit)}` : "", generated ? `Generated ${generated}` : ""]
-    .filter(Boolean)
-    .join(" · ");
-}
-
 export function buildPdfReportHtml(opts: {
   price: number;
   loan: LoanResult;
   downPct: number;
   stateLabel: string;
   credit: string;
+  unitLabel?: string | null;
 }): string {
   const { price, loan, downPct, stateLabel, credit } = opts;
-  const eqParts = [formatMoney(price, 0)];
-  if (loan.taxAmount > 0) eqParts.push(`+ ${formatMoney(loan.taxAmount, 0)} tax`);
-  if (loan.registrationFees > 0) eqParts.push(`+ ${formatMoney(loan.registrationFees, 0)} fees`);
-  if (loan.negativeEquity > 0) {
-    eqParts.push(`+ ${formatMoney(loan.negativeEquity, 0)} neg. equity`);
-  }
-  if (loan.equity > 0) {
-    eqParts.push(`− ${formatMoney(loan.equity, 0)} trade equity`);
-  }
-  eqParts.push(`− ${formatMoney(loan.downPayment, 0)} down`);
-  const equation = `${eqParts.join(" ")} = ${formatMoney(loan.amountFinanced, 0)} financed`;
+  const unit = (opts.unitLabel || "").trim();
+  // "Enter ZIP for tax" is the calculator's placeholder before a ZIP is typed.
+  const place = /enter\s*zip/i.test(stateLabel) ? "" : stateLabel.trim();
   const termYears = loan.termMonths / 12;
   const termLabel = Number.isInteger(termYears)
     ? `${loan.termMonths} months (${termYears} yr)`
     : `${loan.termMonths} months`;
-  const generated = escapeReportText(new Date().toLocaleString());
+  const downLabel = Number.isInteger(downPct) ? `${downPct}` : downPct.toFixed(1);
+  const generated = escapeReportText(
+    new Date().toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }),
+  );
+  const meta = [unit, place, credit ? `Credit: ${credit}` : "", generated]
+    .filter(Boolean)
+    .map((s) => escapeReportText(s))
+    .join(" &middot; ");
+
+  const row = (label: string, value: string, strong = false) =>
+    `<tr class="${strong ? "strong" : ""}"><td>${label}</td><td class="v">${value}</td></tr>`;
+  const rows: string[] = [];
+  let body: string;
+  if (!(price > 0)) {
+    body = `<p class="empty">Enter a vehicle price in the calculator to build this payment report.</p>`;
+  } else {
+    rows.push(row("Vehicle Price", formatMoney(price)));
+    if (loan.taxAmount > 0) rows.push(row("Sales Tax", formatMoney(loan.taxAmount)));
+    if (loan.registrationFees > 0) rows.push(row("Registration &amp; Fees", formatMoney(loan.registrationFees)));
+    if (loan.negativeEquity > 0) rows.push(row("Negative Equity", `+${formatMoney(loan.negativeEquity)}`));
+    if (loan.equity > 0) rows.push(row("Trade Equity Applied", `&minus;${formatMoney(loan.equity)}`));
+    if (loan.downPayment > 0) rows.push(row(`Down Payment (${downLabel}%)`, `&minus;${formatMoney(loan.downPayment)}`));
+    rows.push(row("Amount Financed", formatMoney(loan.amountFinanced), true));
+    rows.push(row("Term", termLabel));
+    rows.push(row("APR", formatPct(loan.apr)));
+    rows.push(row("Est. Monthly", formatMoney(loan.monthlyPayment, 2), true));
+    rows.push(row("Total of Payments", formatMoney(loan.totalPaid, 2)));
+    rows.push(row("Total Interest", formatMoney(loan.totalInterest, 2), true));
+
+    const eqParts = [formatMoney(price, 0)];
+    if (loan.taxAmount > 0) eqParts.push(`+ ${formatMoney(loan.taxAmount, 0)} tax`);
+    if (loan.registrationFees > 0) eqParts.push(`+ ${formatMoney(loan.registrationFees, 0)} fees`);
+    if (loan.negativeEquity > 0) eqParts.push(`+ ${formatMoney(loan.negativeEquity, 0)} neg. equity`);
+    if (loan.equity > 0) eqParts.push(`&minus; ${formatMoney(loan.equity, 0)} trade equity`);
+    if (loan.downPayment > 0) eqParts.push(`&minus; ${formatMoney(loan.downPayment, 0)} down`);
+    const equation = `${eqParts.join(" ")} = ${formatMoney(loan.amountFinanced, 0)} financed`;
+
+    body = `
+  <div class="summary">
+    <div class="cell hero"><span class="k">Est. Monthly Payment</span><span class="big">${formatMoney(loan.monthlyPayment, 2)}<small>/mo</small></span></div>
+    <div class="cell"><span class="k">Term</span><span class="val">${termLabel}</span></div>
+    <div class="cell"><span class="k">APR</span><span class="val">${formatPct(loan.apr)}</span></div>
+    <div class="cell"><span class="k">Down</span><span class="val">${downLabel}%</span></div>
+  </div>
+  <h2>Payment Breakdown</h2>
+  <table>${rows.join("")}</table>
+  <div class="eq">${equation}</div>
+  ${loan.negativeEquity > 0 ? `<p class="note">Negative equity: trade payoff exceeds trade value. That balance is rolled into the amount financed.</p>` : ""}`;
+  }
 
   return `<!DOCTYPE html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>RvFOX Payment Report</title>
   <style>
-    body{font-family:system-ui,sans-serif;background:#0a0a0a;color:#fff;padding:32px;max-width:720px;margin:0 auto}
-    h1{color:#c9a227} .row{display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-bottom:1px solid #333}
-    .muted{color:#aaa;font-size:13px} .big{font-size:42px;font-weight:700}
-    .eq{margin-top:16px;padding:12px;border:1px solid #444;border-radius:10px;font-family:ui-monospace,monospace;font-size:12px;line-height:1.5;color:#ddd}
-    .warn{color:#f5a623}
-    @media print{body{background:#fff;color:#111} h1{color:#8a7010} .muted{color:#555} .eq{color:#222} .warn{color:#a15c00}}
+    html,body{background:#fff;color:#111827}
+    body{font-family:-apple-system,system-ui,"Segoe UI",Helvetica,Arial,sans-serif;margin:0;padding:0 0 28px}
+    .hdr{display:flex;justify-content:space-between;align-items:center;background:#0b1f3a;color:#fff;padding:16px 22px;border-bottom:4px solid #c9a227}
+    .brand{font-size:24px;font-weight:800;letter-spacing:.04em}
+    .brand span{color:#e3c25a}
+    .doctitle{font-size:13px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#e3c25a}
+    .wrap{padding:16px 22px 0;max-width:720px;margin:0 auto}
+    .meta{margin:0 0 14px;color:#4b5563;font-size:13px}
+    .summary{display:flex;gap:10px;margin:0 0 18px}
+    .cell{flex:1;border:1px solid #d1d5db;border-radius:8px;padding:10px 12px;background:#f8fafc}
+    .cell.hero{flex:1.6;background:#0b1f3a;border-color:#0b1f3a;color:#fff}
+    .k{display:block;font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#6b7280}
+    .hero .k{color:#e3c25a}
+    .big{display:block;font-size:30px;font-weight:800;margin-top:2px}
+    .big small{font-size:13px;font-weight:600;margin-left:3px;color:#d1d5db}
+    .val{display:block;font-size:16px;font-weight:700;margin-top:4px;color:#111827}
+    h2{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#0b1f3a;border-bottom:2px solid #0b1f3a;padding-bottom:6px;margin:0 0 4px}
+    table{width:100%;border-collapse:collapse;font-size:14px}
+    td{padding:8px 6px;border-bottom:1px solid #e5e7eb}
+    td.v{text-align:right;font-variant-numeric:tabular-nums}
+    tr.strong td{font-weight:800;background:#f3f4f6}
+    .eq{margin-top:14px;padding:10px 12px;border:1px solid #d1d5db;border-radius:8px;font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#374151;background:#f9fafb}
+    .note,.empty{color:#4b5563;font-size:13px;margin-top:12px}
+    .foot{margin-top:22px;color:#6b7280;font-size:11px}
+    @media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
   </style></head><body>
-  <h1>RvFOX Payment Report</h1>
-  <p class="muted">${escapeReportText(shareMetaLine(stateLabel, credit, generated))}</p>
-  <p class="big">${formatMoney(loan.monthlyPayment, 2)}<span class="muted"> /mo</span></p>
-  <p class="muted">${termLabel} · ${formatPct(loan.apr)} APR · ${downPct}% down</p>
-  <div class="row"><span>Vehicle Price</span><span>${formatMoney(price)}</span></div>
-  ${loan.taxAmount > 0 ? `<div class="row"><span>Sales Tax</span><span>${formatMoney(loan.taxAmount)}</span></div>` : ""}
-  ${loan.registrationFees > 0 ? `<div class="row"><span>Registration</span><span>${formatMoney(loan.registrationFees)}</span></div>` : ""}
-  ${loan.negativeEquity > 0 ? `<div class="row"><span>Negative Equity</span><span class="warn">${formatMoney(loan.negativeEquity)}</span></div>` : ""}
-  ${loan.equity > 0 ? `<div class="row"><span>Trade Equity Applied</span><span>−${formatMoney(loan.equity)}</span></div>` : ""}
-  <div class="row"><span>Down Payment</span><span>−${formatMoney(loan.downPayment)}</span></div>
-  <div class="row"><span><strong>Amount Financed</strong></span><span><strong>${formatMoney(loan.amountFinanced)}</strong></span></div>
-  <div class="row"><span>Term</span><span>${termLabel}</span></div>
-  <div class="row"><span>APR</span><span>${formatPct(loan.apr)}</span></div>
-  <div class="row"><span><strong>Est. Monthly</strong></span><span><strong>${formatMoney(loan.monthlyPayment, 2)}</strong></span></div>
-  <div class="row"><span>Total of Payments</span><span>${formatMoney(loan.totalPaid, 2)}</span></div>
-  <div class="row"><span><strong>Total Interest</strong></span><span><strong>${formatMoney(loan.totalInterest, 2)}</strong></span></div>
-  <div class="eq">${equation}</div>
-  ${loan.negativeEquity > 0 ? `<p class="muted" style="margin-top:12px">Negative equity: trade payoff exceeds trade value. That balance is rolled into the amount financed.</p>` : ""}
-  <p class="muted" style="margin-top:24px">Estimates only — not a credit offer. Confirm rates and fees with a dealer or lender.</p>
+  <div class="hdr"><div class="brand">Rv<span>FOX</span></div><div class="doctitle">Payment Report</div></div>
+  <div class="wrap">
+  <p class="meta">${meta}</p>
+  ${body}
+  <p class="foot">Estimates only &mdash; not a credit offer. Confirm rates and fees with a dealer or lender.</p>
+  </div>
   </body></html>`;
 }
 
@@ -559,15 +594,15 @@ export function buildPaymentQuoteText(opts: PaymentQuoteInput): string {
   const downLabel = Number.isInteger(downPct) ? `${downPct}` : downPct.toFixed(1);
   const lines = [
     "RvFOX Payment Quote",
-    [shareStateLabel(stateLabel), credit ? `Credit: ${credit}` : ""].filter(Boolean).join(" - "),
+    `${stateLabel} - Credit: ${credit}`,
     "",
     `Est. Monthly: ${formatMoney(loan.monthlyPayment, 2)}/mo`,
     `${termLabel} at ${formatPct(loan.apr)} APR, ${downLabel}% down`,
     "",
     `Vehicle Price: ${formatMoney(price)}`,
+    `Sales Tax: ${formatMoney(loan.taxAmount)}`,
+    `Registration: ${formatMoney(loan.registrationFees)}`,
   ];
-  if (loan.taxAmount > 0) lines.push(`Sales Tax: ${formatMoney(loan.taxAmount)}`);
-  if (loan.registrationFees > 0) lines.push(`Registration: ${formatMoney(loan.registrationFees)}`);
   if (loan.negativeEquity > 0) lines.push(`Negative Equity: +${formatMoney(loan.negativeEquity)}`);
   if (loan.equity > 0) lines.push(`Trade Equity Applied: -${formatMoney(loan.equity)}`);
   lines.push(
@@ -593,10 +628,15 @@ export function paymentReportHtmlToText(html: string): string {
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
+    .replace(/&middot;/g, "-")
+    .replace(/&minus;/g, "-")
+    .replace(/&mdash;/g, "-")
     .replace(/&#(\d+);/g, (_, n: string) => String.fromCharCode(Number(n)))
     .split("\n")
     .map((l) => l.replace(/\s+/g, " ").trim())
     .filter(Boolean)
+    .map((l, i, arr) => (l === "Payment Report" && (arr[i - 1] === "Rv FOX" || arr[i - 1] === "RvFOX") ? "RvFOX Payment Report" : l))
+    .filter((l) => l !== "Rv FOX")
     .join("\n");
 }
 
@@ -651,10 +691,15 @@ function isShareAbort(e: unknown): boolean {
   return name === "AbortError" || /AbortError|cancel/i.test(message);
 }
 
-/** One-page PDF of the quote (pdf-lib, lazy-loaded). The iOS share sheet offers Print for PDFs. */
-export async function buildPaymentQuotePdf(text: string): Promise<Uint8Array> {
+/**
+ * One-page Carfax-style PDF of the payment report (pdf-lib, lazy-loaded).
+ * Built from the report HTML so the PDF, print view, and shares match.
+ * The iOS share sheet offers Print / Save to Files for PDF files.
+ */
+export async function buildPaymentQuotePdf(text: string, html?: string): Promise<Uint8Array> {
   const { PDFDocument, StandardFonts, rgb } = await import("pdf-lib");
   const pdf = await PDFDocument.create();
+  pdf.setTitle("RvFOX Payment Report");
   const page = pdf.addPage([612, 792]);
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
@@ -662,26 +707,134 @@ export async function buildPaymentQuotePdf(text: string): Promise<Uint8Array> {
     l
       .replace(/[\u2212\u2013\u2014]/g, "-")
       .replace(/[\u2018\u2019]/g, "'")
+      .replace(/\u00b7/g, "-")
       .replace(/[^\x20-\x7e\xa0-\xff]/g, "-");
-  let y = 740;
-  text.split("\n").forEach((raw, i) => {
-    const line = safe(raw);
-    if (!line) {
-      y -= 12;
-      return;
-    }
-    const title = i === 0;
-    const big = line.startsWith("Est. Monthly:");
-    page.drawText(line.slice(0, 110), {
-      x: 48,
-      y,
-      size: title ? 20 : big ? 18 : 12,
-      font: title || big ? bold : font,
-      color: title ? rgb(0.54, 0.44, 0.06) : rgb(0.07, 0.07, 0.07),
-    });
-    y -= title ? 32 : big ? 28 : 18;
+  const NAVY = rgb(11 / 255, 31 / 255, 58 / 255);
+  const GOLD = rgb(227 / 255, 194 / 255, 90 / 255);
+  const INK = rgb(0.07, 0.09, 0.15);
+  const MUTED = rgb(0.3, 0.35, 0.42);
+  const LINE = rgb(0.89, 0.91, 0.93);
+  const STRIPE = rgb(0.95, 0.96, 0.97);
+  const M = 40;
+  const W = 612 - M * 2;
+
+  // Header bar
+  page.drawRectangle({ x: 0, y: 792 - 64, width: 612, height: 64, color: NAVY });
+  page.drawRectangle({ x: 0, y: 792 - 68, width: 612, height: 4, color: GOLD });
+  page.drawText("Rv", { x: M, y: 792 - 42, size: 24, font: bold, color: rgb(1, 1, 1) });
+  const rvW = bold.widthOfTextAtSize("Rv", 24);
+  page.drawText("FOX", { x: M + rvW, y: 792 - 42, size: 24, font: bold, color: GOLD });
+  const dt = "PAYMENT REPORT";
+  page.drawText(dt, {
+    x: 612 - M - bold.widthOfTextAtSize(dt, 12),
+    y: 792 - 38,
+    size: 12,
+    font: bold,
+    color: GOLD,
   });
+
+  const lines = (html ? paymentReportHtmlLines(html) : text.split("\n").map((l) => ({ text: l, value: "" })))
+    .map((l) => ({ text: safe(l.text).trim(), value: safe(l.value).trim() }))
+    .filter((l) => l.text);
+  // Drop the HTML header bar text ("Rv FOX" / "Payment Report"); the PDF draws its own.
+  while (lines.length && /^(Rv ?FOX|Payment Report)$/i.test(lines[0].text)) lines.shift();
+  let y = 792 - 68 - 26;
+  let i = 0;
+  // Meta line (unit / state / credit / date)
+  if (lines[0] && !lines[0].value && !/^Est\. Monthly Payment/i.test(lines[0].text) && !/^Enter a vehicle price/i.test(lines[0].text)) {
+    page.drawText(lines[0].text.slice(0, 120), { x: M, y, size: 10, font, color: MUTED });
+    y -= 22;
+    i = 1;
+  }
+
+  // Summary strip from "Est. Monthly Payment $x" and following summary cells
+  const summaryIdx = lines.findIndex((l) => /^Est\. Monthly Payment/i.test(l.text));
+  if (summaryIdx >= 0) {
+    const monthly = lines[summaryIdx].value || lines[summaryIdx].text.replace(/^Est\. Monthly Payment\s*/i, "");
+    const cells = lines.slice(summaryIdx + 1, summaryIdx + 4);
+    const h = 62;
+    const heroW = W * 0.4;
+    page.drawRectangle({ x: M, y: y - h + 14, width: heroW, height: h, color: NAVY });
+    page.drawText("EST. MONTHLY PAYMENT", { x: M + 12, y: y, size: 8, font: bold, color: GOLD });
+    page.drawText(monthly.replace(/\s*\/mo$/, ""), { x: M + 12, y: y - 28, size: 24, font: bold, color: rgb(1, 1, 1) });
+    const cw = (W - heroW - 18) / 3;
+    cells.forEach((c, k) => {
+      const x = M + heroW + 6 + k * (cw + 6);
+      page.drawRectangle({
+        x,
+        y: y - h + 14,
+        width: cw,
+        height: h,
+        color: rgb(0.97, 0.98, 0.99),
+        borderColor: rgb(0.82, 0.84, 0.87),
+        borderWidth: 1,
+      });
+      page.drawText(c.text.toUpperCase().slice(0, 18), { x: x + 10, y, size: 8, font: bold, color: MUTED });
+      page.drawText((c.value || "").slice(0, 22), { x: x + 10, y: y - 24, size: 12, font: bold, color: INK });
+    });
+    y -= h + 14;
+    i = summaryIdx + 1 + cells.length;
+  }
+
+  for (; i < lines.length; i++) {
+    const l = lines[i];
+    if (/^Payment Breakdown$/i.test(l.text)) {
+      page.drawText("PAYMENT BREAKDOWN", { x: M, y, size: 10, font: bold, color: NAVY });
+      y -= 6;
+      page.drawLine({ start: { x: M, y }, end: { x: M + W, y }, thickness: 1.5, color: NAVY });
+      y -= 18;
+      continue;
+    }
+    const strong = /^(Amount Financed|Est\. Monthly|Total Interest)$/i.test(l.text);
+    if (l.value) {
+      if (strong) page.drawRectangle({ x: M, y: y - 6, width: W, height: 20, color: STRIPE });
+      const f = strong ? bold : font;
+      page.drawText(l.text.slice(0, 60), { x: M + 6, y, size: 11, font: f, color: INK });
+      const vw = f.widthOfTextAtSize(l.value, 11);
+      page.drawText(l.value, { x: M + W - 6 - vw, y, size: 11, font: f, color: INK });
+      page.drawLine({ start: { x: M, y: y - 6 }, end: { x: M + W, y: y - 6 }, thickness: 0.5, color: LINE });
+      y -= 22;
+    } else {
+      const foot = /^Estimates only/i.test(l.text);
+      page.drawText(l.text.slice(0, 120), { x: M, y, size: foot ? 9 : 10, font, color: MUTED });
+      y -= foot ? 16 : 18;
+    }
+    if (y < 50) break;
+  }
   return pdf.save();
+}
+
+/** Report HTML -> lines, keeping table label/value pairs apart. */
+export function paymentReportHtmlLines(html: string): Array<{ text: string; value: string }> {
+  const body = html.match(/<body[^>]*>([\s\S]*)<\/body>/i)?.[1] ?? html;
+  const cleaned = body
+    .replace(/<(style|script)[\s\S]*?<\/\1>/gi, "")
+    .replace(/<tr[^>]*>\s*<td[^>]*>([\s\S]*?)<\/td>\s*<td[^>]*>([\s\S]*?)<\/td>\s*<\/tr>/gi, "\n[[ROW]]$1\t$2\n")
+    .replace(/<span class="k">([\s\S]*?)<\/span>\s*<span class="(?:big|val)">([\s\S]*?)<\/span>/gi, "\n[[ROW]]$1\t$2\n")
+    .replace(/<\/(p|div|h1|h2|table)>/gi, "\n")
+    .replace(/<[^>]+>/g, " ");
+  const dec = (s: string) =>
+    s
+      .replace(/&nbsp;/g, " ")
+      .replace(/&middot;/g, "-")
+      .replace(/&minus;/g, "-")
+      .replace(/&mdash;/g, "-")
+      .replace(/&amp;/g, "&")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"');
+  return cleaned
+    .split("\n")
+    .map((raw) => {
+      const isRow = raw.includes("[[ROW]]");
+      const t = dec(raw.replace("[[ROW]]", ""));
+      if (isRow) {
+        const [a, b = ""] = t.split("\t");
+        return { text: a.replace(/\s+/g, " ").trim(), value: b.replace(/\s+/g, " ").trim() };
+      }
+      return { text: t.replace(/\s+/g, " ").trim(), value: "" };
+    })
+    .filter((l) => l.text);
 }
 
 function removePrintRoot(): void {
@@ -692,43 +845,49 @@ function removePrintRoot(): void {
 /**
  * Print the report from the TOP-LEVEL page, not the iframe.
  * iframe.contentWindow.print() is ignored by iOS Safari / WKWebView.
- * The report body is copied into a hidden top-level node that is the only
- * thing shown under @media print.
+ *
+ * The app shell pins html/body with `position: fixed; inset: 0; overflow: hidden`
+ * (and overflow:hidden on #app). iOS Safari prints a fixed, clipped body as a
+ * BLANK page, so under @media print html/body/#app are unpinned while a
+ * payment-report print root is mounted.
+ *
+ * The print root is mounted (off-screen, not display:none) for as long as the
+ * report overlay is open, and is only removed by closePaymentReport - never on
+ * afterprint, which iOS can fire before the preview is rendered.
  */
-export function printPaymentReportTopLevel(html: string): void {
+export function mountPaymentReportPrintRoot(html: string): void {
+  if (typeof document === "undefined") return;
   removePrintRoot();
   const bodyMatch = html.match(/<body[^>]*>([\s\S]*)<\/body>/i);
   const styleMatch = html.match(/<style[^>]*>([\s\S]*?)<\/style>/i);
   const root = document.createElement("div");
   root.id = PAYMENT_REPORT_PRINT_ID;
+  root.setAttribute("aria-hidden", "true");
   root.innerHTML = bodyMatch ? bodyMatch[1] : html;
   const style = document.createElement("style");
   style.id = PAYMENT_REPORT_PRINT_STYLE_ID;
   const reportCss = styleMatch
-    ? styleMatch[1].replace(/(^|})\s*body\s*\{/g, `$1#${PAYMENT_REPORT_PRINT_ID}{`)
+    ? styleMatch[1]
+        .replace(/@media print\{body\{-webkit-print-color-adjust:exact;print-color-adjust:exact\}\}/g, "")
+        .replace(/(^|})\s*(html|body)\s*,?\s*(body)?\s*\{/g, `$1#${PAYMENT_REPORT_PRINT_ID}{`)
     : "";
+  const id = `#${PAYMENT_REPORT_PRINT_ID}`;
   style.textContent =
-    `#${PAYMENT_REPORT_PRINT_ID}{display:none}` +
+    `${id}{position:fixed;left:-10000px;top:0;width:760px;background:#fff;color:#111}` +
     "@media print{" +
-    `body>*:not(#${PAYMENT_REPORT_PRINT_ID}){display:none!important}` +
-    `#${PAYMENT_REPORT_PRINT_ID}{display:block!important;position:static!important}` +
+    `html:has(${id}),html:has(${id}) body,html:has(${id}) #root{position:static!important;inset:auto!important;overflow:visible!important;height:auto!important;max-height:none!important;width:auto!important;background:#fff!important;color:#111!important}` +
+    `body:has(${id})>*:not(${id}){display:none!important}` +
+    `${id}{display:block!important;position:static!important;left:auto!important;top:auto!important;width:auto!important;max-width:none!important;background:#fff!important;color:#111!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}` +
     reportCss +
-    `#${PAYMENT_REPORT_PRINT_ID}{background:#fff!important;color:#111!important;padding:0!important;max-width:none!important}` +
     "}";
   document.head.append(style);
   document.body.append(root);
-  let cleaned = false;
-  const cleanup = () => {
-    if (cleaned) return;
-    cleaned = true;
-    window.removeEventListener("afterprint", cleanup);
-    removePrintRoot();
-  };
-  window.addEventListener("afterprint", cleanup);
+}
+
+export function printPaymentReportTopLevel(html: string): void {
+  if (!document.getElementById(PAYMENT_REPORT_PRINT_ID)) mountPaymentReportPrintRoot(html);
   window.scrollTo(0, 0);
   window.print();
-  // iOS Safari does not always fire afterprint; clean up lazily.
-  window.setTimeout(cleanup, 60_000);
 }
 
 /** Close the in-app payment report (idempotent). */
@@ -752,6 +911,7 @@ export function closePaymentReport(): void {
 export function openPaymentReport(html: string, quoteText?: string): boolean {
   if (typeof document === "undefined") return false;
   closePaymentReport();
+  mountPaymentReportPrintRoot(html);
   const quote = (quoteText && quoteText.trim()) || paymentReportHtmlToText(html);
 
   const overlay = document.createElement("div");
@@ -843,7 +1003,7 @@ export function openPaymentReport(html: string, quoteText?: string): boolean {
   const ensurePdf = (): Promise<File | null> => {
     pdfPending ??=
       typeof File === "function"
-        ? buildPaymentQuotePdf(quote)
+        ? buildPaymentQuotePdf(quote, html)
             .then((bytes) => {
               pdfFile = new File([new Uint8Array(bytes)], "RvFOX-Payment-Quote.pdf", {
                 type: "application/pdf",
@@ -907,8 +1067,8 @@ export function openPaymentReport(html: string, quoteText?: string): boolean {
         if (res === "cancelled") return;
       }
     }
-    // Desktop browsers without file sharing: download the PDF instead.
-    if (file && !isIOSDevice() && !isNativeShell()) {
+    // Browsers without file sharing: hand over the PDF file instead.
+    if (file) {
       try {
         const href = URL.createObjectURL(file);
         const a = document.createElement("a");
@@ -929,9 +1089,11 @@ export function openPaymentReport(html: string, quoteText?: string): boolean {
   };
 
   printBtn.onclick = () => {
-    // The Capacitor WKWebView cannot open the print dialog at all, so hand a
-    // PDF to the iOS share sheet, which includes Print / Save to Files.
-    if (isNativeShell()) {
+    // Print a real PDF of the quote through the share sheet (iOS lists Print /
+    // Save to Files there). This avoids window.print() inside the iOS /
+    // Capacitor web view, which printed a blank page. Desktop keeps the
+    // browser print dialog on the top-level page.
+    if (isNativeShell() || isIOSDevice()) {
       if (pdfFile) void sharePdfForPrint(pdfFile);
       else void ensurePdf().then((f) => sharePdfForPrint(f));
       return;

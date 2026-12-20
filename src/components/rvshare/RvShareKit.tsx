@@ -59,6 +59,12 @@ import {
   type SharePayment,
 } from "@/lib/rv/shareKit";
 import { buildFactsShareReport } from "@/lib/rv/shareReport";
+import {
+  coachQuoteLabel,
+  loadCoachPaymentQuote,
+  withCoachPayment,
+  type CoachPaymentQuote,
+} from "@/lib/rv/coachPaymentQuote";
 import { shareReportLink, shareReportPdfFile } from "@/lib/rv/shareReportSend";
 import {
   fetchRvVideos,
@@ -517,18 +523,67 @@ export function RvShareKit({
   );
   const marketNeedsPick = include.market && !hasSelectedMarketLines(marketLines);
 
+  const [quoteTick, setQuoteTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setQuoteTick((n) => n + 1);
+    window.addEventListener("storage", bump);
+    window.addEventListener("focus", bump);
+    return () => {
+      window.removeEventListener("storage", bump);
+      window.removeEventListener("focus", bump);
+    };
+  }, []);
+
+  // Payment section ON: use the quote the Loan Calculator saved for this coach.
+  const loan = useMemo(() => paymentBreakdown(payment), [payment]);
+
+  const savedQuote = useMemo(() => {
+    void quoteTick;
+    if (!selected || !include.payment) return null;
+    return loadCoachPaymentQuote(
+      coachQuoteLabel({
+        year: selected.year,
+        make: selected.make,
+        model: selected.model,
+        floorplan: selected.floorplan,
+      }),
+    );
+  }, [selected, include.payment, quoteTick]);
+
+  // Payment ON but the calculator was never run for this coach: fall back to
+  // the payment entered in this kit so the choice is never silently dropped.
+  const shareQuote = useMemo<CoachPaymentQuote | null>(() => {
+    if (!selected || !include.payment) return null;
+    if (savedQuote) return savedQuote;
+    if (!(payment.price > 0) || !(loan.monthly > 0)) return null;
+    return {
+      label: "",
+      price: payment.price,
+      downPct: payment.downPct,
+      downPayment: loan.down,
+      apr: payment.apr,
+      termMonths: payment.termMonths,
+      monthlyPayment: loan.monthly,
+      amountFinanced: loan.financed,
+      taxAmount: 0,
+      registrationFees: 0,
+      totalInterest: loan.interest,
+      totalPaid: loan.totalPaid,
+      savedAt: 0,
+    };
+  }, [selected, include.payment, savedQuote, payment, loan]);
+
   const factsReport = useMemo(() => {
     if (!selected) return null;
-    return buildFactsShareReport({
+    return withCoachPayment(buildFactsShareReport({
       year: selected.year,
       make: selected.make,
       series: selected.model,
       floorplan: selected.floorplan,
       spec: selected.data,
-    });
-  }, [selected]);
+    }), shareQuote);
+  }, [selected, shareQuote]);
 
-  const loan = useMemo(() => paymentBreakdown(payment), [payment]);
 
   const toggleSection = (id: keyof ShareInclude) => {
     setInclude((prev) => ({ ...prev, [id]: !prev[id] }));

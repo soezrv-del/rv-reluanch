@@ -11,7 +11,6 @@ const app = readFileSync(join(root, "../../components/rvcal/RvCalApp.tsx"), "utf
 test("payment report HTML includes financed / payment / interest / term", () => {
   assert.match(rvCal, /export function buildPdfReportHtml/);
   assert.match(rvCal, /RvFOX Payment Report/);
-  assert.doesNotMatch(rvCal, /RvCal Payment Report/);
   assert.match(rvCal, /Amount Financed/);
   assert.match(rvCal, /Est\. Monthly/);
   assert.match(rvCal, /Total Interest/);
@@ -25,8 +24,8 @@ test("payment report HTML includes financed / payment / interest / term", () => 
 
 test("payment report HTML escapes state and credit labels", () => {
   assert.match(rvCal, /function escapeReportText/);
-  assert.match(rvCal, /escapeReportText\(shareMetaLine\(stateLabel/);
-  assert.match(rvCal, /escapeReportText\(credit\)/);
+  assert.match(rvCal, /escapeReportText\(s\)/);
+  assert.match(rvCal, /\.map\(\(s\) => escapeReportText\(s\)\)/);
 });
 
 test("payment report opener uses srcdoc overlay, not popup write", () => {

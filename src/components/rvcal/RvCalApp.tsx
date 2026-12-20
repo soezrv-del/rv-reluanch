@@ -48,6 +48,7 @@ import {
   type CreditBand,
   type StateTaxInfo,
 } from "@/lib/rv/rvCal";
+import { saveCoachPaymentQuote } from "@/lib/rv/coachPaymentQuote";
 import { SuitePage } from "@/components/shell/SuitePage";
 import { useShellNavOptional } from "@/components/shell/ShellNavContext";
 import { decideCalOpen } from "@/lib/rv/calHandoff";
@@ -593,11 +594,50 @@ export function RvCalApp() {
       loan,
       downPct,
       stateLabel,
-      credit: creditLabel(credit)
+      credit: creditLabel(credit),
+      unitLabel: coachLabel,
     });
     openPaymentReport(html);
+    // Remember this quote for the coach so the coach details share can
+    // include it when Payment is turned on.
+    saveCoachPaymentQuote({
+      label: coachLabel,
+      price,
+      downPct,
+      downPayment: loan.downPayment,
+      apr: loan.apr,
+      termMonths: loan.termMonths,
+      monthlyPayment: loan.monthlyPayment,
+      amountFinanced: loan.amountFinanced,
+      taxAmount: loan.taxAmount,
+      registrationFees: loan.registrationFees,
+      totalInterest: loan.totalInterest,
+      totalPaid: loan.totalPaid,
+    });
   };
   useEffect(() => () => closePaymentReport(), []);
+  // Keep the latest quote for this coach saved, so the coach details share
+  // can include it when Payment is turned on (even if Payment report was not opened).
+  useEffect(() => {
+    if (!(price > 0) || !(loan.monthlyPayment > 0)) return;
+    const t = window.setTimeout(() => {
+      saveCoachPaymentQuote({
+        label: coachLabel,
+        price,
+        downPct,
+        downPayment: loan.downPayment,
+        apr: loan.apr,
+        termMonths: loan.termMonths,
+        monthlyPayment: loan.monthlyPayment,
+        amountFinanced: loan.amountFinanced,
+        taxAmount: loan.taxAmount,
+        registrationFees: loan.registrationFees,
+        totalInterest: loan.totalInterest,
+        totalPaid: loan.totalPaid,
+      });
+    }, 400);
+    return () => window.clearTimeout(t);
+  }, [coachLabel, price, downPct, loan]);
   const lendersList = useMemo(
     () =>
       sortLendersForCompare(apiLenders?.length ? apiLenders : LENDERS_CATALOG, {
