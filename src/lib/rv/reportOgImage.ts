@@ -172,7 +172,7 @@ function cardSvg(report: ShareReport, logo: string | null, photo: string | null)
   const title = lines
     .map(
       (line, index) =>
-        `<text x="${REPORT_CARD_TITLE_X}" y="${titleY + index * (titleSize + 8)}" fill="#142033" font-family="Geist" font-size="${titleSize}" font-weight="600">${xml(line)}</text>`,
+        `<text x="${REPORT_CARD_TITLE_X}" y="${titleY + index * (titleSize + 8)}" fill="#000000" font-family="Geist" font-size="${titleSize}" font-weight="600">${xml(line)}</text>`,
     )
     .join("");
   const headY = titleY + lines.length * (titleSize + 8) + 36;
@@ -188,12 +188,12 @@ function cardSvg(report: ShareReport, logo: string | null, photo: string | null)
       const note = noteLines
         .map(
           (line, lineIndex) =>
-            `<text x="${x}" y="${headY + 58 + lineIndex * 20}" fill="#5a6678" font-family="Geist" font-size="15">${xml(line)}</text>`,
+            `<text x="${x}" y="${headY + 58 + lineIndex * 20}" fill="#1648c8" font-family="Geist" font-size="15">${xml(line)}</text>`,
         )
         .join("");
       return `<g clip-path="url(#col${index})">
-        <text x="${x}" y="${headY}" fill="#5a6678" font-family="Geist" font-size="${label.size}" letter-spacing="1.2">${xml(label.text)}</text>
-        <text x="${x}" y="${headY + 34}" fill="#142033" font-family="Geist" font-size="${value.size}" font-weight="600">${xml(value.text)}</text>
+        <text x="${x}" y="${headY}" fill="#1648c8" font-family="Geist" font-size="${label.size}" letter-spacing="1.2">${xml(label.text)}</text>
+        <text x="${x}" y="${headY + 34}" fill="#000000" font-family="Geist" font-size="${value.size}" font-weight="600">${xml(value.text)}</text>
         ${note}
       </g>`;
     })
@@ -215,15 +215,15 @@ function cardSvg(report: ShareReport, logo: string | null, photo: string | null)
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg width="${REPORT_CARD_WIDTH}" height="${HEIGHT}" viewBox="0 0 ${REPORT_CARD_WIDTH} ${HEIGHT}" xmlns="http://www.w3.org/2000/svg">
   <defs>${clips}</defs>
-  <rect width="${REPORT_CARD_WIDTH}" height="${HEIGHT}" fill="#f4f1ea"/>
-  <rect width="${REPORT_CARD_WIDTH}" height="148" fill="#8b5e3c"/>
+  <rect width="${REPORT_CARD_WIDTH}" height="${HEIGHT}" fill="#ffffff"/>
+  <rect width="${REPORT_CARD_WIDTH}" height="148" fill="#1648c8"/>
   ${logoImg}
-  <text x="${brandX}" y="78" fill="#ffffff" font-family="Geist" font-size="36" font-weight="600">RvFAX</text>
-  <text x="${brandX}" y="110" fill="#d6e2ff" font-family="Geist" font-size="16" letter-spacing="2">VEHICLE REPORT</text>
+  <text x="${brandX}" y="78" fill="#ffffff" font-family="Geist" font-size="36" font-weight="600">RvFOX</text>
+  <text x="${brandX}" y="110" fill="#ffffff" font-family="Geist" font-size="16" letter-spacing="2">VEHICLE REPORT</text>
   ${title}
   ${heads}
   ${photoImg}
-  <text x="${REPORT_CARD_TITLE_X}" y="590" fill="#5a6678" font-family="Geist" font-size="20">rvmax.app</text>
+  <text x="${REPORT_CARD_TITLE_X}" y="590" fill="#1648c8" font-family="Geist" font-size="20">rvmax.app</text>
 </svg>`;
 }
 

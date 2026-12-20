@@ -182,9 +182,9 @@ test("facts report keeps real brochure values and drops missing ones", () => {
     series: "Sample",
     floorplan: "ZZ9",
   }));
-  assert.match(report.shareText, /RvFAX vehicle report/);
+  assert.match(report.shareText, /RvFOX vehicle report/);
   assert.ok(report.headlines.length >= 1 && report.headlines.length <= 4);
-  assert.equal(report.footerNote.includes("unit sticker"), true);
+  assert.equal(report.footerNote, "© RvFOX · rvmax.app");
 });
 
 test("facts report with no pins omits guessed blanks", () => {
@@ -355,7 +355,7 @@ test("headline notes split off the figure", () => {
   assert.deepEqual(splitHeadlineNote("$132,995"), { value: "$132,995", note: null });
 });
 
-test("facts pdf keeps the headline note and the full source line", async () => {
+test("facts pdf keeps the headline note and drops internal source/audit notes", async () => {
   const sources =
     "OEM MY19–26 Cornerstone / Reserve: X15 605 / 1,950 · Spartan K3 · hitch 20k. SL is an option. · Tire / AC / generator are class-typical when no brochure pin — confirm door sticker.";
   const bytes = await buildShareReportPdf({
@@ -390,8 +390,12 @@ test("facts pdf keeps the headline note and the full source line", async () => {
   assert.ok(text.includes("50,000 lbs"));
   assert.ok(text.includes("smallest in series · confirm sticker"));
   assert.equal(/smallest in s…|smallest in s\.\.\./.test(text), false);
-  assert.ok(text.includes("confirm door"));
-  assert.ok(text.includes("sticker."));
+  assert.equal(text.includes("confirm door"), false);
+  assert.equal(text.includes("OEM MY19"), false);
+  assert.equal(text.includes("unit sticker"), false);
+  assert.ok(text.includes("RvFOX"));
+  assert.equal(text.includes("RvFAX"), false);
+  assert.ok(text.includes("Page 1 of 1"));
   assert.equal(text.includes("…"), false);
 });
 

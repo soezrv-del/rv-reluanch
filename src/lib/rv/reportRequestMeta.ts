@@ -86,6 +86,6 @@ export async function metaForReportUrl(url: URL): Promise<ReportOgMeta | null> {
     description: reportDescription(report),
     image: new URL(ogImagePath(report), url.origin).href,
     url: new URL(report.path, url.origin).href,
-    siteName: "RvFAX",
+    siteName: "RvFOX",
   };
 }
