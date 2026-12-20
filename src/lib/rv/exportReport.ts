@@ -862,52 +862,52 @@ type PreviewPdf = {
   title: string;
 };
 
-function isShareAbort(e: unknown): boolean {
+/**
+ * Only a real user dismissal of the share sheet counts as "cancelled".
+ * WebKit rejects with AbortError when the sheet is dismissed. NotAllowedError
+ * (lost tap activation, policy) and InvalidStateError are failures and must
+ * fall through to a visible fallback instead of being swallowed.
+ */
+export function isShareAbort(e: unknown): boolean {
   if (!e || typeof e !== "object") return false;
   const name = "name" in e ? String((e as { name: unknown }).name) : "";
-  const message = "message" in e ? String((e as { message: unknown }).message) : "";
-  return name === "AbortError" || /AbortError|cancel/i.test(message);
+  return name === "AbortError";
 }
+
+export type SharePdfResult = "shared" | "cancelled" | "failed" | "unsupported";
 
 /**
  * iPhone path: hand the real PDF to the iOS share sheet (Print, Save to
- * Files, Mail, Messages). Called straight from the tap so WebKit keeps the
- * user activation (the PDF itself is built when the preview opens).
+ * Files, Mail, Messages).
+ *
+ * IMPORTANT: navigator.share() is invoked synchronously (no await before it)
+ * so WebKit still sees the tap's user activation. Callers must pass a PDF
+ * that is already built.
  */
-async function sharePdfFile(file: File, title: string): Promise<"shared" | "cancelled" | "failed"> {
+export function sharePdfFile(file: File, title: string): Promise<SharePdfResult> {
   const nav = navigator as Navigator & {
     canShare?: (data?: ShareData) => boolean;
     share?: (data: ShareData) => Promise<void>;
   };
-  if (typeof nav.share !== "function") return "failed";
+  if (typeof nav.share !== "function") return Promise.resolve("unsupported");
   const payload: ShareData = { files: [file], title };
-  try {
-    if (typeof nav.canShare === "function" && !nav.canShare(payload)) return "failed";
-  } catch {
-    return "failed";
+  if (typeof nav.canShare === "function") {
+    try {
+      if (!nav.canShare(payload)) return Promise.resolve("unsupported");
+    } catch {
+      return Promise.resolve("unsupported");
+    }
   }
+  let pending: Promise<void>;
   try {
-    await nav.share(payload);
-    return "shared";
+    pending = nav.share(payload);
   } catch (e) {
-    return isShareAbort(e) ? "cancelled" : "failed";
+    return Promise.resolve(isShareAbort(e) ? "cancelled" : "failed");
   }
-}
-
-function openPdfFile(file: File): void {
-  const url = URL.createObjectURL(file);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = file.name;
-  a.target = "_blank";
-  a.rel = "noopener";
-  a.style.display = "none";
-  document.body.appendChild(a);
-  a.click();
-  window.setTimeout(() => {
-    URL.revokeObjectURL(url);
-    a.remove();
-  }, 60_000);
+  return Promise.resolve(pending).then(
+    () => "shared" as const,
+    (e: unknown) => (isShareAbort(e) ? ("cancelled" as const) : ("failed" as const)),
+  );
 }
 
 function openHtmlPreview(html: string, pdf?: PreviewPdf): boolean {
@@ -940,17 +940,28 @@ function openHtmlPreview(html: string, pdf?: PreviewPdf): boolean {
     };
     const printBtn = mk("Save as PDF / Print", true);
     const doneBtn = mk("Done");
+
+    let pdfObjectUrl: string | null = null;
+    let showingPdf = false;
+    let pdfFrame: HTMLIFrameElement = iframe;
+    let pdfPanel: HTMLDivElement | null = null;
     const onMessage = (ev: MessageEvent) => {
       const data = ev.data as { type?: string } | null;
       if (!data || typeof data !== "object") return;
+      // Once the PDF itself is shown, the inner HTML buttons are gone.
+      if (showingPdf) return;
+      if (ev.source && iframe.contentWindow && ev.source !== iframe.contentWindow) return;
       if (data.type === "rvfax-export-close") cleanup();
-      if (data.type === "rvfax-export-print") void handlePrint();
+      if (data.type === "rvfax-export-print") runConfirm();
     };
     const cleanup = () => {
       window.removeEventListener("message", onMessage);
       iframe.remove();
+      pdfFrame.remove();
+      pdfPanel?.remove();
       closeBar.remove();
       URL.revokeObjectURL(url);
+      if (pdfObjectUrl) URL.revokeObjectURL(pdfObjectUrl);
     };
 
     const appleTouch =
@@ -961,16 +972,75 @@ function openHtmlPreview(html: string, pdf?: PreviewPdf): boolean {
     // iPhone / Android / Capacitor: iframe.contentWindow.print() and
     // window.print() inside the preview are ignored silently. The real PDF is
     // built ahead of time and shared from the tap instead.
+    let pdfSettled = false;
     let pdfReady: File | null = null;
     if (pdf) {
-      void pdf.file.then((f) => {
-        pdfReady = f;
-      });
+      void pdf.file.then(
+        (f) => {
+          pdfReady = f;
+          pdfSettled = true;
+        },
+        () => {
+          pdfReady = null;
+          pdfSettled = true;
+        },
+      );
     }
+
+    /**
+     * Guaranteed visible output: render the real PDF inside the preview
+     * itself. Needs no popup, download, or share sheet, so it works in iOS
+     * Safari and the Capacitor WKWebView where <a download> and window.open
+     * are silently ignored.
+     */
+    const showPdfInPreview = (file: File, message: string, shareLabel: boolean) => {
+      if (pdfObjectUrl) URL.revokeObjectURL(pdfObjectUrl);
+      pdfObjectUrl = URL.createObjectURL(file);
+      showingPdf = true;
+      // WebKit will not navigate an already-loaded blob: HTML iframe to a PDF,
+      // so mount a fresh frame for the PDF instead of reusing the preview.
+      const fresh = document.createElement("iframe");
+      fresh.setAttribute("title", file.name);
+      fresh.style.cssText = iframe.style.cssText;
+      fresh.style.background = "#ffffff";
+      fresh.src = pdfObjectUrl;
+      pdfFrame.remove();
+      pdfFrame = fresh;
+      document.body.appendChild(fresh);
+      iframe.style.visibility = "hidden";
+
+      // Always-visible result card with a real link. A user tap on a link is
+      // allowed to open the PDF even where script-driven downloads, popups,
+      // and the share sheet are ignored (iOS Safari / Capacitor WKWebView).
+      pdfPanel?.remove();
+      const panel = document.createElement("div");
+      panel.setAttribute("data-rvfox-pdf-ready", "1");
+      panel.style.cssText =
+        "position:fixed;left:12px;right:12px;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 96px);z-index:100001;display:flex;flex-direction:column;gap:10px;padding:14px 16px;border-radius:16px;background:#ffffff;border:2px solid #1648C8;box-shadow:0 8px 24px rgba(0,0,0,.25);color:#000000;font:700 14px system-ui,sans-serif;";
+      const name = document.createElement("p");
+      name.style.cssText = "margin:0;color:#000000;overflow-wrap:anywhere;";
+      name.textContent = "PDF ready: " + file.name;
+      const open = document.createElement("a");
+      open.href = pdfObjectUrl;
+      open.target = "_blank";
+      open.rel = "noopener";
+      open.textContent = "Open PDF (print or save)";
+      open.setAttribute("data-rvfox-open-pdf", "1");
+      open.style.cssText =
+        "display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:999px;background:#1648C8;color:#ffffff;text-decoration:none;font-weight:800;";
+      const hint = document.createElement("p");
+      hint.style.cssText = "margin:0;color:#000000;font-weight:600;font-size:12px;";
+      hint.textContent = "Opens the PDF so you can print it or save it to Files.";
+      panel.append(name, open, hint);
+      pdfPanel = panel;
+      document.body.appendChild(panel);
+
+      status.textContent = message;
+      if (shareLabel) printBtn.textContent = "Share / Save PDF";
+    };
 
     let busy = false;
     const handlePrint = async () => {
-      if (busy) return;
       if (!pdf) {
         // No PDF source: fall back to printing the preview itself.
         try {
@@ -985,52 +1055,101 @@ function openHtmlPreview(html: string, pdf?: PreviewPdf): boolean {
         }
         return;
       }
-      busy = true;
+      if (!pdfSettled) {
+        status.textContent = "Preparing PDF…";
+        try {
+          pdfReady = await pdf.file;
+        } catch {
+          pdfReady = null;
+        }
+        pdfSettled = true;
+        busy = false;
+        if (!pdfReady) {
+          status.textContent = "Could not build the PDF. Try again.";
+          return;
+        }
+        // The tap's activation is gone after waiting, so do not call the
+        // share sheet here. Show the PDF and let the next tap share it.
+        showPdfInPreview(
+          pdfReady,
+          appleTouch
+            ? "PDF ready - tap Share / Save PDF or Open PDF."
+            : "PDF ready - print or save it from this viewer.",
+          appleTouch,
+        );
+        return;
+      }
+      const file = pdfReady;
+      if (!file) {
+        busy = false;
+        status.textContent = "Could not build the PDF. Try again.";
+        return;
+      }
+
       if (!appleTouch) {
         // Desktop: open the clean one-page RvFOX PDF in a new tab; its viewer
-        // prints or saves it. The old preview print wrapped the comparison in
-        // the Vehicle History Report template across several pages.
+        // prints or saves it. If the popup is blocked, show it in the preview.
         try {
-          const file = pdfReady ?? (await pdf.file);
-          if (!file) {
-            status.textContent = "Could not build the PDF. Try again.";
-            return;
-          }
           const pdfUrl = URL.createObjectURL(file);
-          const tab = window.open(pdfUrl, "_blank");
-          if (!tab) openPdfFile(file);
-          window.setTimeout(() => URL.revokeObjectURL(pdfUrl), 120_000);
-          status.textContent = "PDF opened - print or save it from the PDF viewer.";
+          let tab: Window | null = null;
+          try {
+            tab = window.open(pdfUrl, "_blank");
+          } catch {
+            tab = null;
+          }
+          if (tab) {
+            window.setTimeout(() => URL.revokeObjectURL(pdfUrl), 120_000);
+            status.textContent = "PDF opened - print or save it from the PDF viewer.";
+          } else {
+            URL.revokeObjectURL(pdfUrl);
+            showPdfInPreview(file, "PDF ready - print or save it from this viewer.", false);
+          }
         } finally {
           busy = false;
         }
         return;
       }
-      try {
-        const file = pdfReady ?? (await pdf.file);
-        if (!file) {
-          status.textContent = "Could not build the PDF. Try again.";
-          return;
-        }
-        const shared = await sharePdfFile(file, pdf.title);
-        if (shared === "shared") {
-          status.textContent = "Pick Print or Save to Files in the share sheet.";
-          return;
-        }
-        if (shared === "cancelled") {
-          status.textContent = "";
-          return;
-        }
-        // Share sheet unavailable: open the PDF so the viewer can print/save it.
-        openPdfFile(file);
-        status.textContent = "PDF opened - use Share or Print from the viewer.";
-      } finally {
-        busy = false;
+
+      // Mobile: call the share sheet synchronously from this tap.
+      const result = await sharePdfFile(file, pdf.title);
+      busy = false;
+      if (result === "shared") {
+        status.textContent = "Pick Print or Save to Files in the share sheet.";
+        return;
       }
+      if (result === "cancelled") {
+        status.textContent = "Share sheet closed. Tap again to save or print.";
+        return;
+      }
+      // Share sheet unavailable or failed: show the PDF so it is never a silent no-op.
+      showPdfInPreview(
+        file,
+        result === "unsupported"
+          ? "Share sheet isn't available here - tap Open PDF to view, print, or save it."
+          : "Couldn't open the share sheet - tap Open PDF to view, print, or save it.",
+        true,
+      );
+    };
+
+    const runConfirm = () => {
+      if (busy) return;
+      busy = true;
+      void handlePrint().catch(() => {
+        busy = false;
+        if (pdfReady) {
+          showPdfInPreview(
+            pdfReady,
+            "Something went wrong opening the share sheet - tap Open PDF to view, print, or save it.",
+            appleTouch,
+          );
+        } else {
+          status.textContent = "Could not build the PDF. Try again.";
+        }
+      });
     };
 
     printBtn.onclick = () => {
-      void handlePrint();
+      runConfirm();
     };
     doneBtn.onclick = cleanup;
     window.addEventListener("message", onMessage);
