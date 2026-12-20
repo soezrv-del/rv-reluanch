@@ -575,11 +575,9 @@ export function buildBuyerUnitReport(unit: LotUnit): BuyerUnitReport {
     "Condition",
     lotTextOrGap(unit.condition) === LOT_GAP ? "" : unit.condition.trim(),
   );
-  pushRow(
-    unitRows,
-    "Location",
-    lotTextOrGap(unit.location) === LOT_GAP ? "" : unit.location.trim(),
-  );
+  const location = lotTextOrGap(unit.location) === LOT_GAP ? "" : unit.location.trim();
+  // "Unknown Location" is a feed placeholder, not a real location.
+  pushRow(unitRows, "Location", /^unknown(\s+location)?$/i.test(location) ? "" : location);
   pushRow(unitRows, "Type", unit.body_type.trim());
   pushRow(unitRows, "Status", formatReportStatus(pick(printed, "lot_status") || unit.lot_status));
   const miles = pick(printed, "mileage");

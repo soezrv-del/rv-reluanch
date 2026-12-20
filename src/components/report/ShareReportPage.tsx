@@ -1,4 +1,4 @@
-import { REPORT_MARK_URL, type ShareReport } from "@/lib/rv/shareReport";
+import { REPORT_MARK_URL, reportHighlightPills, type ShareReport } from "@/lib/rv/shareReport";
 
 export function ShareReportPage({
   report,
@@ -12,9 +12,9 @@ export function ShareReportPage({
   return (
     <main className="report-page" data-report-page data-report-ready={report ? "1" : undefined}>
       <header className="report-band">
-        <img src={REPORT_MARK_URL} alt="RvFAX" className="report-logo" />
+        <img src={REPORT_MARK_URL} alt="RvFOX" className="report-logo" />
         <div className="min-w-0 flex-1">
-          <p className="report-brand">RvFAX</p>
+          <p className="report-brand">RvFOX</p>
           <p className="report-eyebrow">{report?.eyebrow ?? "Vehicle report"}</p>
         </div>
         {report ? <p className="report-date">{report.generatedLabel}</p> : null}
@@ -42,6 +42,15 @@ export function ShareReportPage({
               ))}
             </dl>
           ) : null}
+          {reportHighlightPills(report).length ? (
+            <ul className="report-pills" aria-label="Highlights">
+              {reportHighlightPills(report).map((pill) => (
+                <li key={pill.label} className="report-pill-badge" data-tone={pill.tone}>
+                  <span>{pill.label}</span> {pill.value}
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {report.sections.map((section) => (
             <section key={section.title} className="report-section">
               <h2>{section.title}</h2>
@@ -55,10 +64,8 @@ export function ShareReportPage({
               </dl>
             </section>
           ))}
-          {report.sources ? <p className="report-sources">{report.sources}</p> : null}
           <footer className="report-foot">
             <p>{report.footerNote}</p>
-            <a href={report.siteUrl}>{report.siteLabel}</a>
           </footer>
         </article>
       ) : null}

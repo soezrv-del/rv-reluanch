@@ -467,6 +467,18 @@ function escapeReportText(s: string): string {
     .replace(/"/g, "&quot;");
 }
 
+/** Share/report label: drop the "Enter ZIP for tax" UI prompt; never print a placeholder. */
+function shareStateLabel(stateLabel: string): string {
+  const t = (stateLabel || "").trim();
+  return /enter\s+zip/i.test(t) ? "" : t;
+}
+
+function shareMetaLine(stateLabel: string, credit: string, generated?: string): string {
+  return [shareStateLabel(stateLabel), credit ? `Credit: ${escapeReportText(credit)}` : "", generated ? `Generated ${generated}` : ""]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 export function buildPdfReportHtml(opts: {
   price: number;
   loan: LoanResult;
@@ -475,11 +487,9 @@ export function buildPdfReportHtml(opts: {
   credit: string;
 }): string {
   const { price, loan, downPct, stateLabel, credit } = opts;
-  const eqParts = [
-    formatMoney(price, 0),
-    `+ ${formatMoney(loan.taxAmount, 0)} tax`,
-    `+ ${formatMoney(loan.registrationFees, 0)} fees`,
-  ];
+  const eqParts = [formatMoney(price, 0)];
+  if (loan.taxAmount > 0) eqParts.push(`+ ${formatMoney(loan.taxAmount, 0)} tax`);
+  if (loan.registrationFees > 0) eqParts.push(`+ ${formatMoney(loan.registrationFees, 0)} fees`);
   if (loan.negativeEquity > 0) {
     eqParts.push(`+ ${formatMoney(loan.negativeEquity, 0)} neg. equity`);
   }
@@ -494,7 +504,7 @@ export function buildPdfReportHtml(opts: {
     : `${loan.termMonths} months`;
   const generated = escapeReportText(new Date().toLocaleString());
 
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>RvCal Payment Report</title>
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>RvFOX Payment Report</title>
   <style>
     body{font-family:system-ui,sans-serif;background:#0a0a0a;color:#fff;padding:32px;max-width:720px;margin:0 auto}
     h1{color:#c9a227} .row{display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-bottom:1px solid #333}
@@ -503,15 +513,15 @@ export function buildPdfReportHtml(opts: {
     .warn{color:#f5a623}
     @media print{body{background:#fff;color:#111} h1{color:#8a7010} .muted{color:#555} .eq{color:#222} .warn{color:#a15c00}}
   </style></head><body>
-  <h1>RvCal Payment Report</h1>
-  <p class="muted">${escapeReportText(stateLabel)} · Credit: ${escapeReportText(credit)} · Generated ${generated}</p>
+  <h1>RvFOX Payment Report</h1>
+  <p class="muted">${escapeReportText(shareMetaLine(stateLabel, credit, generated))}</p>
   <p class="big">${formatMoney(loan.monthlyPayment, 2)}<span class="muted"> /mo</span></p>
   <p class="muted">${termLabel} · ${formatPct(loan.apr)} APR · ${downPct}% down</p>
   <div class="row"><span>Vehicle Price</span><span>${formatMoney(price)}</span></div>
-  <div class="row"><span>Sales Tax</span><span>${formatMoney(loan.taxAmount)}</span></div>
-  <div class="row"><span>Registration</span><span>${formatMoney(loan.registrationFees)}</span></div>
-  <div class="row"><span>Negative Equity</span><span class="${loan.negativeEquity > 0 ? "warn" : ""}">${formatMoney(loan.negativeEquity)}</span></div>
-  <div class="row"><span>Trade Equity Applied</span><span>${loan.equity > 0 ? "−" + formatMoney(loan.equity) : formatMoney(0)}</span></div>
+  ${loan.taxAmount > 0 ? `<div class="row"><span>Sales Tax</span><span>${formatMoney(loan.taxAmount)}</span></div>` : ""}
+  ${loan.registrationFees > 0 ? `<div class="row"><span>Registration</span><span>${formatMoney(loan.registrationFees)}</span></div>` : ""}
+  ${loan.negativeEquity > 0 ? `<div class="row"><span>Negative Equity</span><span class="warn">${formatMoney(loan.negativeEquity)}</span></div>` : ""}
+  ${loan.equity > 0 ? `<div class="row"><span>Trade Equity Applied</span><span>−${formatMoney(loan.equity)}</span></div>` : ""}
   <div class="row"><span>Down Payment</span><span>−${formatMoney(loan.downPayment)}</span></div>
   <div class="row"><span><strong>Amount Financed</strong></span><span><strong>${formatMoney(loan.amountFinanced)}</strong></span></div>
   <div class="row"><span>Term</span><span>${termLabel}</span></div>
@@ -549,15 +559,15 @@ export function buildPaymentQuoteText(opts: PaymentQuoteInput): string {
   const downLabel = Number.isInteger(downPct) ? `${downPct}` : downPct.toFixed(1);
   const lines = [
     "RvFOX Payment Quote",
-    `${stateLabel} - Credit: ${credit}`,
+    [shareStateLabel(stateLabel), credit ? `Credit: ${credit}` : ""].filter(Boolean).join(" - "),
     "",
     `Est. Monthly: ${formatMoney(loan.monthlyPayment, 2)}/mo`,
     `${termLabel} at ${formatPct(loan.apr)} APR, ${downLabel}% down`,
     "",
     `Vehicle Price: ${formatMoney(price)}`,
-    `Sales Tax: ${formatMoney(loan.taxAmount)}`,
-    `Registration: ${formatMoney(loan.registrationFees)}`,
   ];
+  if (loan.taxAmount > 0) lines.push(`Sales Tax: ${formatMoney(loan.taxAmount)}`);
+  if (loan.registrationFees > 0) lines.push(`Registration: ${formatMoney(loan.registrationFees)}`);
   if (loan.negativeEquity > 0) lines.push(`Negative Equity: +${formatMoney(loan.negativeEquity)}`);
   if (loan.equity > 0) lines.push(`Trade Equity Applied: -${formatMoney(loan.equity)}`);
   lines.push(
@@ -753,7 +763,7 @@ export function openPaymentReport(html: string, quoteText?: string): boolean {
     "position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;background:#0a0a0a;";
 
   const iframe = document.createElement("iframe");
-  iframe.title = "RvCal Payment Report";
+  iframe.title = "RvFOX Payment Report";
   iframe.style.cssText =
     "flex:1 1 auto;min-height:0;width:100%;border:0;background:#0a0a0a;";
   iframe.srcdoc = html;

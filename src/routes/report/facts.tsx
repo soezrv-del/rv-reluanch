@@ -19,7 +19,7 @@ export const Route = createFileRoute("/report/facts")({
       .filter((part) => part != null && String(part).trim())
       .join(" ");
     return {
-      meta: [{ title: title || "RvFAX vehicle report" }],
+      meta: [{ title: title || "RvFOX vehicle report" }],
       links: reportShareIconLinks(),
     };
   },
@@ -49,7 +49,7 @@ function FactsReportRoute() {
       if (cancel) return;
       if (!spec) {
         setReport(null);
-        setMissing("No RvFAX record for that coach.");
+        setMissing("No RvFOX record for that coach.");
         setPending(false);
         return;
       }

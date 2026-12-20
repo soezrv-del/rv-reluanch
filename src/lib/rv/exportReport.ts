@@ -14,9 +14,10 @@ import {
   REPORT_CONTACT_PHONE,
   REPORT_CONTACT_TEL,
 } from "./reportContact";
+import { buildReportPdf, extractReportBlocks } from "./reportPdf";
 
 export type ExportResult =
-  | { ok: true; method: "print" | "share" | "download" | "preview" }
+  | { ok: true; method: "print" | "share" | "download" | "preview" | "pdf" }
   | { ok: false; error: string };
 
 export type ReportExportMeta = {
@@ -103,7 +104,19 @@ function sanitizeClone(root: HTMLElement): HTMLElement {
       ) {
         const span = clone.ownerDocument!.createElement("span");
         span.className = "chip-export";
-        span.textContent = t;
+        // Keep a space between nested lines (e.g. "COACH 1" / "2026 DRV")
+        // so exported text doesn't glue together.
+        const parts: string[] = [];
+        const collect = (node: Node) => {
+          if (node.nodeType === 3) {
+            const v = (node.nodeValue || "").trim();
+            if (v) parts.push(v);
+            return;
+          }
+          node.childNodes.forEach(collect);
+        };
+        collect(n);
+        span.textContent = parts.length ? parts.join(" ") : t;
         n.replaceWith(span);
       } else {
         n.remove();
@@ -628,7 +641,7 @@ function buildStandaloneHtml(opts: {
 </head>
 <body>
   <div class="bar">
-    <button type="button" class="primary" onclick="window.scrollTo(0,0);setTimeout(function(){window.print()},100)">Save as PDF / Print</button>
+    <button type="button" class="primary" onclick="try{if(window.parent&&window.parent!==window){window.parent.postMessage({type:'rvfax-export-print'},'*');return}}catch(e){}window.scrollTo(0,0);setTimeout(function(){window.print()},100)">Save as PDF / Print</button>
     <button type="button" class="secondary" onclick="try{window.parent.postMessage({type:'rvfax-export-close'},'*')}catch(e){};try{window.close()}catch(e){}">Close</button>
   </div>
   <div class="sheet">
@@ -842,7 +855,62 @@ function downloadBlob(filename: string, html: string) {
   }, 1500);
 }
 
-function openHtmlPreview(html: string): boolean {
+type PreviewPdf = {
+  /** Resolves to the prepared PDF file (built ahead of the tap). */
+  file: Promise<File | null>;
+  filename: string;
+  title: string;
+};
+
+function isShareAbort(e: unknown): boolean {
+  if (!e || typeof e !== "object") return false;
+  const name = "name" in e ? String((e as { name: unknown }).name) : "";
+  const message = "message" in e ? String((e as { message: unknown }).message) : "";
+  return name === "AbortError" || /AbortError|cancel/i.test(message);
+}
+
+/**
+ * iPhone path: hand the real PDF to the iOS share sheet (Print, Save to
+ * Files, Mail, Messages). Called straight from the tap so WebKit keeps the
+ * user activation (the PDF itself is built when the preview opens).
+ */
+async function sharePdfFile(file: File, title: string): Promise<"shared" | "cancelled" | "failed"> {
+  const nav = navigator as Navigator & {
+    canShare?: (data?: ShareData) => boolean;
+    share?: (data: ShareData) => Promise<void>;
+  };
+  if (typeof nav.share !== "function") return "failed";
+  const payload: ShareData = { files: [file], title };
+  try {
+    if (typeof nav.canShare === "function" && !nav.canShare(payload)) return "failed";
+  } catch {
+    return "failed";
+  }
+  try {
+    await nav.share(payload);
+    return "shared";
+  } catch (e) {
+    return isShareAbort(e) ? "cancelled" : "failed";
+  }
+}
+
+function openPdfFile(file: File): void {
+  const url = URL.createObjectURL(file);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = file.name;
+  a.target = "_blank";
+  a.rel = "noopener";
+  a.style.display = "none";
+  document.body.appendChild(a);
+  a.click();
+  window.setTimeout(() => {
+    URL.revokeObjectURL(url);
+    a.remove();
+  }, 60_000);
+}
+
+function openHtmlPreview(html: string, pdf?: PreviewPdf): boolean {
   const blob = new Blob([html], { type: "text/html;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   try {
@@ -854,7 +922,12 @@ function openHtmlPreview(html: string): boolean {
 
     const closeBar = document.createElement("div");
     closeBar.style.cssText =
-      "position:fixed;left:0;right:0;bottom:0;z-index:100000;display:flex;gap:8px;padding:12px 14px;padding-bottom:max(12px,env(safe-area-inset-bottom));background:#0b1b33;";
+      "position:fixed;left:0;right:0;bottom:0;z-index:100000;display:flex;flex-wrap:wrap;gap:8px;padding:12px 14px;padding-bottom:max(12px,env(safe-area-inset-bottom));background:#0b1b33;";
+
+    const status = document.createElement("p");
+    status.setAttribute("role", "status");
+    status.style.cssText =
+      "flex-basis:100%;margin:0;text-align:center;font:600 12px system-ui,sans-serif;color:#9fd0ff;";
 
     const mk = (label: string, primary?: boolean) => {
       const b = document.createElement("button");
@@ -867,25 +940,101 @@ function openHtmlPreview(html: string): boolean {
     };
     const printBtn = mk("Save as PDF / Print", true);
     const doneBtn = mk("Done");
+    const onMessage = (ev: MessageEvent) => {
+      const data = ev.data as { type?: string } | null;
+      if (!data || typeof data !== "object") return;
+      if (data.type === "rvfax-export-close") cleanup();
+      if (data.type === "rvfax-export-print") void handlePrint();
+    };
     const cleanup = () => {
+      window.removeEventListener("message", onMessage);
       iframe.remove();
       closeBar.remove();
       URL.revokeObjectURL(url);
     };
-    printBtn.onclick = () => {
+
+    const appleTouch =
+      isNative() ||
+      isIOS() ||
+      (typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent));
+
+    // iPhone / Android / Capacitor: iframe.contentWindow.print() and
+    // window.print() inside the preview are ignored silently. The real PDF is
+    // built ahead of time and shared from the tap instead.
+    let pdfReady: File | null = null;
+    if (pdf) {
+      void pdf.file.then((f) => {
+        pdfReady = f;
+      });
+    }
+
+    let busy = false;
+    const handlePrint = async () => {
+      if (busy) return;
+      if (!pdf) {
+        // No PDF source: fall back to printing the preview itself.
+        try {
+          const w = iframe.contentWindow;
+          w?.scrollTo(0, 0);
+          window.setTimeout(() => {
+            w?.focus();
+            w?.print();
+          }, 120);
+        } catch {
+          /* */
+        }
+        return;
+      }
+      busy = true;
+      if (!appleTouch) {
+        // Desktop: open the clean one-page RvFOX PDF in a new tab; its viewer
+        // prints or saves it. The old preview print wrapped the comparison in
+        // the Vehicle History Report template across several pages.
+        try {
+          const file = pdfReady ?? (await pdf.file);
+          if (!file) {
+            status.textContent = "Could not build the PDF. Try again.";
+            return;
+          }
+          const pdfUrl = URL.createObjectURL(file);
+          const tab = window.open(pdfUrl, "_blank");
+          if (!tab) openPdfFile(file);
+          window.setTimeout(() => URL.revokeObjectURL(pdfUrl), 120_000);
+          status.textContent = "PDF opened - print or save it from the PDF viewer.";
+        } finally {
+          busy = false;
+        }
+        return;
+      }
       try {
-        const w = iframe.contentWindow;
-        w?.scrollTo(0, 0);
-        window.setTimeout(() => {
-          w?.focus();
-          w?.print();
-        }, 120);
-      } catch {
-        /* */
+        const file = pdfReady ?? (await pdf.file);
+        if (!file) {
+          status.textContent = "Could not build the PDF. Try again.";
+          return;
+        }
+        const shared = await sharePdfFile(file, pdf.title);
+        if (shared === "shared") {
+          status.textContent = "Pick Print or Save to Files in the share sheet.";
+          return;
+        }
+        if (shared === "cancelled") {
+          status.textContent = "";
+          return;
+        }
+        // Share sheet unavailable: open the PDF so the viewer can print/save it.
+        openPdfFile(file);
+        status.textContent = "PDF opened - use Share or Print from the viewer.";
+      } finally {
+        busy = false;
       }
     };
+
+    printBtn.onclick = () => {
+      void handlePrint();
+    };
     doneBtn.onclick = cleanup;
-    closeBar.append(printBtn, doneBtn);
+    window.addEventListener("message", onMessage);
+    closeBar.append(status, printBtn, doneBtn);
     document.body.append(iframe, closeBar);
     return true;
   } catch {
@@ -929,8 +1078,33 @@ export async function exportVehicleReport(opts: {
   const native = isNative();
   const ios = isIOS();
 
+  const pdfFilename = filename.replace(/\.html$/, "") + ".pdf";
+  const variant: "compare" | "coach" =
+    id === "rvfax-compare-report" || Boolean(clone.querySelector("[data-compare-section]"))
+      ? "compare"
+      : "coach";
+  const blocks = extractReportBlocks(clone);
+  const pdfSource: PreviewPdf = {
+    filename: pdfFilename,
+    title: opts.title,
+    file:
+      typeof File === "function"
+        ? buildReportPdf({
+            title: opts.title,
+            subtitle: opts.subtitle,
+            variant,
+            blocks,
+          })
+            .then(
+              (bytes) =>
+                new File([new Uint8Array(bytes)], pdfFilename, { type: "application/pdf" }),
+            )
+            .catch(() => null)
+        : Promise.resolve(null),
+  };
+
   if (native || ios) {
-    const previewed = openHtmlPreview(html);
+    const previewed = openHtmlPreview(html, pdfSource);
     if (previewed) return { ok: true, method: "preview" };
     const shared = await shareFile(filename, html, opts.title);
     if (shared) return { ok: true, method: "share" };
@@ -943,7 +1117,7 @@ export async function exportVehicleReport(opts: {
   }
 
   try {
-    const previewed = openHtmlPreview(html);
+    const previewed = openHtmlPreview(html, pdfSource);
     if (previewed) return { ok: true, method: "preview" };
 
     document.body.classList.add("printing-rv-report");
