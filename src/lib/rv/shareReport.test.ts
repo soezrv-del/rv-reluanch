@@ -392,8 +392,10 @@ test("facts pdf keeps the headline note and drops internal source/audit notes", 
   assert.equal(/smallest in s…|smallest in s\.\.\./.test(text), false);
   assert.equal(text.includes("confirm door"), false);
   assert.equal(text.includes("OEM MY19"), false);
+  assert.equal(text.includes("unit sticker"), false);
   assert.ok(text.includes("RvFOX"));
   assert.equal(text.includes("RvFAX"), false);
+  assert.ok(text.includes("Page 1 of 1"));
   assert.equal(text.includes("…"), false);
 });
 

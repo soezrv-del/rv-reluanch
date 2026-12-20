@@ -535,30 +535,33 @@ export function buildPdfReportHtml(opts: {
 
   return `<!DOCTYPE html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>RvFOX Payment Report</title>
   <style>
-    html,body{background:#fff;color:#111827}
+    html,body{background:#fff;color:#000}
     body{font-family:-apple-system,system-ui,"Segoe UI",Helvetica,Arial,sans-serif;margin:0;padding:0 0 28px}
-    .hdr{display:flex;justify-content:space-between;align-items:center;background:#0b1f3a;color:#fff;padding:16px 22px;border-bottom:4px solid #c9a227}
+    .hdr{display:flex;justify-content:space-between;align-items:center;background:#1648c8;color:#fff;padding:16px 22px;border-bottom:4px solid #1648c8}
     .brand{font-size:24px;font-weight:800;letter-spacing:.04em}
-    .brand span{color:#e3c25a}
-    .doctitle{font-size:13px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#e3c25a}
+    .brand span{color:#fff}
+    .doctitle{font-size:13px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#fff}
     .wrap{padding:16px 22px 0;max-width:720px;margin:0 auto}
-    .meta{margin:0 0 14px;color:#4b5563;font-size:13px}
+    .meta{margin:0 0 14px;color:#000;font-size:13px}
     .summary{display:flex;gap:10px;margin:0 0 18px}
-    .cell{flex:1;border:1px solid #d1d5db;border-radius:8px;padding:10px 12px;background:#f8fafc}
-    .cell.hero{flex:1.6;background:#0b1f3a;border-color:#0b1f3a;color:#fff}
-    .k{display:block;font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#6b7280}
-    .hero .k{color:#e3c25a}
+    .cell{flex:1;border:1px solid #1648c8;border-radius:8px;padding:10px 12px;background:#f0f5ff}
+    .cell.hero{flex:1.6;background:#1648c8;border-color:#1648c8;color:#fff}
+    .k{display:block;font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#1648c8}
+    .hero .k{color:#fff}
     .big{display:block;font-size:30px;font-weight:800;margin-top:2px}
-    .big small{font-size:13px;font-weight:600;margin-left:3px;color:#d1d5db}
-    .val{display:block;font-size:16px;font-weight:700;margin-top:4px;color:#111827}
-    h2{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#0b1f3a;border-bottom:2px solid #0b1f3a;padding-bottom:6px;margin:0 0 4px}
+    .big small{font-size:13px;font-weight:600;margin-left:3px;color:#fff}
+    .val{display:block;font-size:16px;font-weight:700;margin-top:4px;color:#000}
+    h2{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#1648c8;border-bottom:2px solid #1648c8;padding-bottom:6px;margin:0 0 4px}
     table{width:100%;border-collapse:collapse;font-size:14px}
-    td{padding:8px 6px;border-bottom:1px solid #e5e7eb}
+    td{padding:8px 6px;border-bottom:1px solid #d9e4fa;color:#000}
+    tr:nth-child(even) td{background:#f0f5ff}
+    td:first-child{color:#1648c8}
     td.v{text-align:right;font-variant-numeric:tabular-nums}
-    tr.strong td{font-weight:800;background:#f3f4f6}
-    .eq{margin-top:14px;padding:10px 12px;border:1px solid #d1d5db;border-radius:8px;font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#374151;background:#f9fafb}
-    .note,.empty{color:#4b5563;font-size:13px;margin-top:12px}
-    .foot{margin-top:22px;color:#6b7280;font-size:11px}
+    tr.strong td{font-weight:800;background:#e8f0fe;color:#000}
+    tr.strong td:first-child{color:#000}
+    .eq{margin-top:14px;padding:10px 12px;border:1px solid #1648c8;border-radius:8px;font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#000;background:#f0f5ff}
+    .note,.empty{color:#000;font-size:13px;margin-top:12px}
+    .foot{margin-top:22px;color:#1648c8;font-size:11px}
     @media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
   </style></head><body>
   <div class="hdr"><div class="brand">Rv<span>FOX</span></div><div class="doctitle">Payment Report</div></div>
@@ -709,12 +712,12 @@ export async function buildPaymentQuotePdf(text: string, html?: string): Promise
       .replace(/[\u2018\u2019]/g, "'")
       .replace(/\u00b7/g, "-")
       .replace(/[^\x20-\x7e\xa0-\xff]/g, "-");
-  const NAVY = rgb(11 / 255, 31 / 255, 58 / 255);
-  const GOLD = rgb(227 / 255, 194 / 255, 90 / 255);
-  const INK = rgb(0.07, 0.09, 0.15);
-  const MUTED = rgb(0.3, 0.35, 0.42);
-  const LINE = rgb(0.89, 0.91, 0.93);
-  const STRIPE = rgb(0.95, 0.96, 0.97);
+  const NAVY = rgb(22 / 255, 72 / 255, 200 / 255); // sapphire #1648C8
+  const GOLD = rgb(1, 1, 1); // white text on the sapphire banner
+  const INK = rgb(0, 0, 0);
+  const MUTED = rgb(22 / 255, 72 / 255, 200 / 255); // labels: sapphire, never gray
+  const LINE = rgb(0.85, 0.89, 0.98);
+  const STRIPE = rgb(240 / 255, 245 / 255, 255 / 255); // #F0F5FF
   const M = 40;
   const W = 612 - M * 2;
 
@@ -765,8 +768,8 @@ export async function buildPaymentQuotePdf(text: string, html?: string): Promise
         y: y - h + 14,
         width: cw,
         height: h,
-        color: rgb(0.97, 0.98, 0.99),
-        borderColor: rgb(0.82, 0.84, 0.87),
+        color: rgb(240 / 255, 245 / 255, 255 / 255),
+        borderColor: rgb(22 / 255, 72 / 255, 200 / 255),
         borderWidth: 1,
       });
       page.drawText(c.text.toUpperCase().slice(0, 18), { x: x + 10, y, size: 8, font: bold, color: MUTED });

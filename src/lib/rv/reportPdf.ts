@@ -32,8 +32,8 @@ const MARGIN = 34;
 // Same sapphire blue as the RvFOX share-report banner (#1648C8).
 const NAVY = [22 / 255, 72 / 255, 200 / 255] as const;
 const BLUE = [30 / 255, 99 / 255, 214 / 255] as const;
-const INK = [17 / 255, 24 / 255, 39 / 255] as const;
-const MUTED = [90 / 255, 102 / 255, 122 / 255] as const;
+const INK = [0, 0, 0] as const;
+const MUTED = [22 / 255, 72 / 255, 200 / 255] as const; // sapphire labels, never gray
 const LINE = [214 / 255, 222 / 255, 233 / 255] as const;
 const BAND = [238 / 255, 244 / 255, 251 / 255] as const;
 const ZEBRA = [247 / 255, 249 / 255, 252 / 255] as const;
@@ -255,16 +255,16 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<Uint8Array>
     p.drawRectangle({ x: 0, y: PAGE_H - HEADER_H - 4, width: PAGE_W, height: 4, color: rgb(0.49, 0.66, 0.95) });
     p.drawText("Rv", { x: MARGIN, y: PAGE_H - 36, size: 24, font: bold, color: rgb(1, 1, 1) });
     const rvW = bold.widthOfTextAtSize("Rv", 24);
-    p.drawText("FOX", { x: MARGIN + rvW, y: PAGE_H - 36, size: 24, font: bold, color: rgb(0.49, 0.77, 1) });
+    p.drawText("FOX", { x: MARGIN + rvW, y: PAGE_H - 36, size: 24, font: bold, color: rgb(1, 1, 1) });
     const foxW = bold.widthOfTextAtSize("FOX", 24);
     p.drawText("PRO", { x: MARGIN + rvW + foxW + 6, y: PAGE_H - 34, size: 11, font: bold, color: rgb(1, 1, 1) });
-    p.drawText("Know Before You Buy", { x: MARGIN, y: PAGE_H - 50, size: 8, font, color: rgb(0.75, 0.82, 0.93) });
+    p.drawText("Know Before You Buy", { x: MARGIN, y: PAGE_H - 50, size: 8, font, color: rgb(1, 1, 1) });
     const docLabel = isCompare ? "COMPARISON REPORT" : "VEHICLE REPORT";
     const dlW = bold.widthOfTextAtSize(docLabel, 13);
     p.drawText(docLabel, { x: PAGE_W - MARGIN - dlW, y: PAGE_H - 32, size: 13, font: bold, color: rgb(1, 1, 1) });
     const date = pdfSafe(input.generatedAt || new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }));
     const dW = font.widthOfTextAtSize(date, 8.5);
-    p.drawText(date, { x: PAGE_W - MARGIN - dW, y: PAGE_H - 47, size: 8.5, font, color: rgb(0.75, 0.82, 0.93) });
+    p.drawText(date, { x: PAGE_W - MARGIN - dW, y: PAGE_H - 47, size: 8.5, font, color: rgb(1, 1, 1) });
     return p;
   };
 
@@ -390,7 +390,7 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<Uint8Array>
           borderColor: top ? rgb(0.2, 0.62, 0.38) : C(LINE),
           borderWidth: 1,
         });
-        page.drawText(clipTo(c.label, bold, s(7), w - 16), { x: x + 8, y: y - s(13), size: s(7), font: bold, color: top ? rgb(0.1, 0.45, 0.25) : C(BLUE) });
+        page.drawText(clipTo(c.label, bold, s(7), w - 16), { x: x + 8, y: y - s(13), size: s(7), font: bold, color: C(NAVY) });
         page.drawText(clipTo(c.value, bold, s(22), w - 16), { x: x + 8, y: y - s(37), size: s(22), font: bold, color: C(NAVY) });
         if (c.note) page.drawText(c.note, { x: x + 8, y: y - s(50), size: s(7), font, color: C(MUTED) });
       });

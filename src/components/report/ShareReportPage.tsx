@@ -65,7 +65,7 @@ export function ShareReportPage({
             </section>
           ))}
           <footer className="report-foot">
-            <p>{report.footerNote}</p>
+            <p>{report.footerNote} · Page 1 of 1</p>
           </footer>
         </article>
       ) : null}

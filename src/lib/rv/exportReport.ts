@@ -198,18 +198,18 @@ function buildStandaloneHtml(opts: {
 <title>${escapeHtml(title)}</title>
 <style>
   :root {
-    --ink: #0b1220;
-    --muted: #4b5568;
+    --ink: #000000;
+    --muted: #1648c8;
     --line: #d7e3f2;
     --line-strong: #b8cce3;
     --paper: #ffffff;
     --soft: #f4f8fc;
-    --blue: #1d6fbf;
-    --blue-deep: #0e4f8f;
+    --blue: #1648c8;
+    --blue-deep: #1648c8;
     --blue-soft: #e8f2fc;
-    --red: #c81e1e;
-    --green: #0f7a4a;
-    --amber: #b45309;
+    --red: #000000;
+    --green: #1648c8;
+    --amber: #1648c8;
     --navy: #0b1b33;
   }
   * { box-sizing: border-box; }
@@ -265,12 +265,12 @@ function buildStandaloneHtml(opts: {
   }
   .doc-label {
     margin-top: 8px; font-size: 10px; font-weight: 800;
-    letter-spacing: 0.18em; color: #6b7c90; text-transform: uppercase;
+    letter-spacing: 0.18em; color: #1648c8; text-transform: uppercase;
   }
   .meta-right { text-align: right; }
   @media (max-width: 640px) { .meta-right { text-align: left; } }
   .meta-right .rid {
-    font-size: 11px; font-weight: 800; color: #5b6b7c; letter-spacing: 0.04em;
+    font-size: 11px; font-weight: 800; color: #1648c8; letter-spacing: 0.04em;
   }
   .meta-right .date {
     margin-top: 2px; font-size: 12px; font-weight: 700; color: var(--ink);
@@ -291,13 +291,13 @@ function buildStandaloneHtml(opts: {
   @media (max-width: 640px) { .prepared { grid-template-columns: 1fr; } }
   .prep-label {
     font-size: 9px; font-weight: 900; letter-spacing: 0.16em;
-    color: #6b7c90; text-transform: uppercase;
+    color: #1648c8; text-transform: uppercase;
   }
   .prep-value {
     margin-top: 2px; font-size: 16px; font-weight: 900; color: var(--ink);
   }
   .prep-sub {
-    margin-top: 2px; font-size: 11px; font-weight: 700; color: #5b6b7c;
+    margin-top: 2px; font-size: 11px; font-weight: 700; color: #1648c8;
   }
 
   /* ── CARFAX-style value band ── */
@@ -316,7 +316,7 @@ function buildStandaloneHtml(opts: {
   @media (max-width: 640px) { .value-left { border-right: 0; border-bottom: 2px solid var(--ink); } }
   .value-kicker {
     font-size: 10px; font-weight: 900; letter-spacing: 0.12em;
-    text-transform: uppercase; color: #5b6b7c;
+    text-transform: uppercase; color: #1648c8;
   }
   .value-amount {
     margin-top: 6px; font-size: 30px; font-weight: 900;
@@ -326,7 +326,7 @@ function buildStandaloneHtml(opts: {
     margin-top: 8px; font-size: 12px; font-weight: 800; color: var(--blue-deep);
   }
   .value-note {
-    margin-top: 6px; font-size: 11px; font-weight: 700; color: #5b6b7c;
+    margin-top: 6px; font-size: 11px; font-weight: 700; color: #1648c8;
   }
   .value-right { padding: 14px 16px; }
   .value-right h2 {
@@ -378,7 +378,7 @@ function buildStandaloneHtml(opts: {
     font-size: 18px; font-weight: 900; color: var(--ink); line-height: 1.15;
   }
   .snap-sub {
-    margin-top: 3px; font-size: 12px; font-weight: 700; color: #4b5568;
+    margin-top: 3px; font-size: 12px; font-weight: 700; color: #1648c8;
   }
   .snap-rating {
     text-align: right;
@@ -389,7 +389,7 @@ function buildStandaloneHtml(opts: {
   }
   .snap-rating .lbl {
     font-size: 10px; font-weight: 900; letter-spacing: 0.12em;
-    color: #6b7c90; text-transform: uppercase;
+    color: #1648c8; text-transform: uppercase;
   }
   .snap-list { padding: 4px 0; }
   .snap-row {
@@ -429,7 +429,7 @@ function buildStandaloneHtml(opts: {
     letter-spacing: -0.02em;
   }
   .m-card .m-sub {
-    margin-top: 4px; font-size: 11px; font-weight: 700; color: #6b7c90;
+    margin-top: 4px; font-size: 11px; font-weight: 700; color: #1648c8;
   }
 
   /* Body / cloned report */
@@ -502,7 +502,7 @@ function buildStandaloneHtml(opts: {
   #report-root [class*="text-white\\/80"],
   #report-root [class*="text-white\\/75"],
   #report-root [class*="text-white\\/65"],
-  #report-root [class*="text-white\\/45"] { color: #4b5568 !important; font-weight: 700 !important; }
+  #report-root [class*="text-white\\/45"] { color: #1648c8 !important; font-weight: 700 !important; }
 
   #report-root [class*="bg-black"],
   #report-root [class*="bg-white\\/"],
@@ -564,7 +564,7 @@ function buildStandaloneHtml(opts: {
   }
   .legal p {
     margin: 0 0 6px; font-size: 11px; line-height: 1.5;
-    color: #4b5568; font-weight: 700;
+    color: #1648c8; font-weight: 700;
   }
   .legal p:last-child { margin-bottom: 0; }
 
@@ -623,10 +623,10 @@ function buildStandaloneHtml(opts: {
     padding: 11px 22px 14px;
     background: var(--navy);
     font-size: 10px; font-weight: 800; letter-spacing: 0.06em;
-    text-transform: uppercase; color: rgba(255,255,255,0.7);
+    text-transform: uppercase; color: #ffffff;
   }
   .foot-bar strong {
-    color: #7ec4ff; font-weight: 900; letter-spacing: 0.04em;
+    color: #ffffff; font-weight: 900; letter-spacing: 0.04em;
     text-transform: none;
   }
 

@@ -14,7 +14,15 @@ const LINE = { r: 214 / 255, g: 222 / 255, b: 233 / 255 };
 const BAND = { r: 238 / 255, g: 244 / 255, b: 251 / 255 };
 const ZEBRA = { r: 247 / 255, g: 249 / 255, b: 252 / 255 };
 const INK = { r: 0, g: 0, b: 0 };
-const MUTED = { r: 61 / 255, g: 77 / 255, b: 104 / 255 };
+const WHITE = { r: 1, g: 1, b: 1 };
+/** Surfaces only (never text): soft sapphire tints and a subtle sapphire card border. */
+const TINT = { r: 240 / 255, g: 245 / 255, b: 255 / 255 }; // #F0F5FF
+const TINT_STRONG = { r: 232 / 255, g: 240 / 255, b: 254 / 255 }; // #E8F0FE
+const BORDER = { r: 176 / 255, g: 196 / 255, b: 236 / 255 };
+/** Footer line for every report page: "© RvFOX · rvmax.app · Page 1 of 1". */
+export function reportFooterLine(pageNo: number, pageCount: number): string {
+  return `© RvFOX · rvmax.app · Page ${pageNo} of ${pageCount}`;
+}
 
 type PdfFont = { widthOfTextAtSize: (text: string, size: number) => number };
 type Wrapped = { lines: string[]; size: number };
@@ -107,10 +115,11 @@ export async function buildShareReportPdf(report: ShareReport): Promise<Uint8Arr
   // Internal catalog provenance / audit notes (report.sources) are never
   // printed on customer-facing PDFs.
   const footer = sourceClearance(null);
+  const pillCount = reportHighlightPills(report).length;
   const fitted = fitOnePage(
     rows,
     Boolean(photo),
-    headlineBlock,
+    headlineBlock + 16 + (pillCount ? 26 : 0),
     footer,
     font,
     bold,
@@ -122,16 +131,15 @@ export async function buildShareReportPdf(report: ShareReport): Promise<Uint8Arr
       start: { x: MARGIN, y: FOOTER_NOTE_Y + 8 },
       end: { x: PAGE_W - MARGIN, y: FOOTER_NOTE_Y + 8 },
       thickness: 0.6,
-      color: rgb(LINE.r, LINE.g, LINE.b),
+      color: rgb(SAPPHIRE.r, SAPPHIRE.g, SAPPHIRE.b),
     });
-    target.drawRectangle({ x: 0, y: 0, width: PAGE_W, height: 6, color: rgb(NAVY.r, NAVY.g, NAVY.b) });
-    const foot = `© RvFOX · rvmax.app · Page ${pageNo} of ${pageCount}`;
-    target.drawText(foot, {
+    target.drawRectangle({ x: 0, y: 0, width: PAGE_W, height: 6, color: rgb(SAPPHIRE.r, SAPPHIRE.g, SAPPHIRE.b) });
+    target.drawText(reportFooterLine(pageNo, pageCount), {
       x: MARGIN,
       y: FOOTER_URL_Y + 6,
       size: 8,
       font: bold,
-      color: rgb(NAVY.r, NAVY.g, NAVY.b),
+      color: rgb(SAPPHIRE.r, SAPPHIRE.g, SAPPHIRE.b),
     });
   };
 
@@ -186,7 +194,7 @@ export async function buildShareReportPdf(report: ShareReport): Promise<Uint8Arr
       y: PAGE_H - 58,
       size: 9,
       font,
-      color: rgb(0.82, 0.88, 1),
+      color: rgb(WHITE.r, WHITE.g, WHITE.b),
     });
     const date = report.generatedLabel;
     const dateW = font.widthOfTextAtSize(date, 9);
@@ -195,18 +203,18 @@ export async function buildShareReportPdf(report: ShareReport): Promise<Uint8Arr
       y: PAGE_H - 46,
       size: 9,
       font,
-      color: rgb(0.82, 0.88, 1),
+      color: rgb(WHITE.r, WHITE.g, WHITE.b),
     });
 
     target.drawRectangle({
       x: 0,
-      y: PAGE_H - 82 - 34,
+      y: PAGE_H - 78 - 30,
       width: PAGE_W,
-      height: 34,
-      color: rgb(BAND.r, BAND.g, BAND.b),
+      height: 30,
+      color: rgb(TINT.r, TINT.g, TINT.b),
     });
-    let y = PAGE_H - 104;
-    const titleSize = report.title.length > 42 ? 14 : 16;
+    let y = PAGE_H - 98;
+    const titleSize = report.title.length > 42 ? 13 : 15;
     target.drawText(clip(report.title, bold, titleSize, contentWidth), {
       x: MARGIN,
       y,
@@ -216,26 +224,18 @@ export async function buildShareReportPdf(report: ShareReport): Promise<Uint8Arr
     });
     y -= 18;
 
-    y -= 12;
+    y -= 10;
     if (report.headlines.length) {
       const headSize = fitted.size < 8 ? 9 : 10;
-      const cardH = headlineBlock + 8;
+      const cardH = headlineBlock + 6;
       headlineParts.forEach((_, i) => {
-        const cx = MARGIN + headlineCol * i;
         target.drawRectangle({
-          x: cx + (i === 0 ? 0 : 3) + 1.2,
-          y: y - cardH + 16 - 1.6,
-          width: headlineCol - 6,
+          x: MARGIN + headlineCol * i + (i === 0 ? 0 : 3),
+          y: y - cardH + 14,
+          width: headlineCol - (headlineParts.length > 1 ? 6 : 0),
           height: cardH,
-          color: rgb(0.86, 0.89, 0.93),
-        });
-        target.drawRectangle({
-          x: cx + (i === 0 ? 0 : 3),
-          y: y - cardH + 16,
-          width: headlineCol - 6,
-          height: cardH,
-          color: rgb(1, 1, 1),
-          borderColor: rgb(LINE.r, LINE.g, LINE.b),
+          color: rgb(WHITE.r, WHITE.g, WHITE.b),
+          borderColor: rgb(SAPPHIRE.r, SAPPHIRE.g, SAPPHIRE.b),
           borderWidth: 0.8,
         });
       });
@@ -246,7 +246,7 @@ export async function buildShareReportPdf(report: ShareReport): Promise<Uint8Arr
           y,
           size: 7,
           font: bold,
-          color: rgb(MUTED.r, MUTED.g, MUTED.b),
+          color: rgb(SAPPHIRE.r, SAPPHIRE.g, SAPPHIRE.b),
         });
         target.drawText(clip(item.value, bold, headSize, headlineCol - 20), {
           x: hx,
@@ -263,62 +263,57 @@ export async function buildShareReportPdf(report: ShareReport): Promise<Uint8Arr
             y: y - 24 - lineIndex * (note.size + 2),
             size: note.size,
             font,
-            color: rgb(MUTED.r, MUTED.g, MUTED.b),
+            color: rgb(INK.r, INK.g, INK.b),
           });
         });
       });
-      y -= headlineBlock;
+      y -= headlineBlock + 6;
     }
 
     const pills = reportHighlightPills(report);
     if (pills.length) {
-      y -= 6;
+      y -= 4;
       let px = MARGIN;
       for (const pill of pills) {
         const label = pill.label.toUpperCase();
         const value = pill.value;
-        const w = bold.widthOfTextAtSize(label, 6.5) + font.widthOfTextAtSize(value, 8) + 20;
+        const labelW = bold.widthOfTextAtSize(label, 6.5);
+        const w = labelW + font.widthOfTextAtSize(value, 8) + 20;
         if (px + w > PAGE_W - MARGIN) break;
-        const good = pill.tone === "good";
-{
-          const top = y - 16 + 17;
-          const r = 8.5;
-          const x0 = px;
-          const w0 = w;
-          const h0 = 17;
-          const d = [
-            `M ${r} 0`,
-            `L ${w0 - r} 0`,
-            `Q ${w0} 0 ${w0} ${r}`,
-            `L ${w0} ${h0 - r}`,
-            `Q ${w0} ${h0} ${w0 - r} ${h0}`,
-            `L ${r} ${h0}`,
-            `Q 0 ${h0} 0 ${h0 - r}`,
-            `L 0 ${r}`,
-            `Q 0 0 ${r} 0`,
-            "Z",
-          ].join(" ");
-          target.drawSvgPath(d, {
-            x: x0,
-            y: top,
-            color: good ? rgb(0.918, 0.969, 0.937) : rgb(0.933, 0.957, 0.984),
-            borderColor: good ? rgb(0.718, 0.875, 0.776) : rgb(0.788, 0.839, 0.918),
-            borderWidth: 0.8,
-          });
-        }
-        target.drawText(label, { x: px + 8, y: y - 11, size: 6.5, font: bold, color: rgb(NAVY.r, NAVY.g, NAVY.b) });
+        const h0 = 17;
+        const r = h0 / 2;
+        const top = y + 4;
+        const d = [
+          `M ${r} 0`,
+          `L ${w - r} 0`,
+          `Q ${w} 0 ${w} ${r}`,
+          `L ${w} ${h0 - r}`,
+          `Q ${w} ${h0} ${w - r} ${h0}`,
+          `L ${r} ${h0}`,
+          `Q 0 ${h0} 0 ${h0 - r}`,
+          `L 0 ${r}`,
+          `Q 0 0 ${r} 0`,
+          "Z",
+        ].join(" ");
+        target.drawSvgPath(d, {
+          x: px,
+          y: top,
+          color: rgb(TINT_STRONG.r, TINT_STRONG.g, TINT_STRONG.b),
+          borderColor: rgb(SAPPHIRE.r, SAPPHIRE.g, SAPPHIRE.b),
+          borderWidth: 0.8,
+        });
+        target.drawText(label, { x: px + 8, y: y - 8, size: 6.5, font: bold, color: rgb(SAPPHIRE.r, SAPPHIRE.g, SAPPHIRE.b) });
         target.drawText(value, {
-          x: px + 12 + bold.widthOfTextAtSize(label, 6.5),
-          y: y - 11.5,
+          x: px + 12 + labelW,
+          y: y - 8.5,
           size: 8,
-          font,
+          font: bold,
           color: rgb(INK.r, INK.g, INK.b),
         });
         px += w + 6;
       }
-      y -= 24;
+      y -= 22;
     }
-
     if (photo && fitted.photoH > 0) {
       const maxW = PAGE_W - MARGIN * 2;
       const boxH = fitted.photoH;
@@ -354,55 +349,54 @@ export async function buildShareReportPdf(report: ShareReport): Promise<Uint8Arr
   };
   for (const item of rows) {
     if (item.kind === "head") {
-      current.y -= 3;
+      current.y -= HEAD_GAP;
       placeLine("head");
-      const barH = fitted.size + 7;
       current.target.drawRectangle({
         x: MARGIN,
         y: current.y - 4,
         width: contentWidth,
-        height: barH,
-        color: rgb(NAVY.r, NAVY.g, NAVY.b),
+        height: fitted.size + 7,
+        color: rgb(SAPPHIRE.r, SAPPHIRE.g, SAPPHIRE.b),
       });
       current.target.drawText(item.text.toUpperCase(), {
-        x: MARGIN + 8,
+        x: MARGIN + ROW_PAD,
         y: current.y,
         size: fitted.size,
         font: bold,
-        color: rgb(1, 1, 1),
+        color: rgb(WHITE.r, WHITE.g, WHITE.b),
       });
       current.y -=
-        itemAdvance("head", rowH).after - itemAdvance("head", rowH).baselineDrop + 3;
+        itemAdvance("head", rowH).after - itemAdvance("head", rowH).baselineDrop + HEAD_GAP;
       continue;
     }
     const labelW = font.widthOfTextAtSize(item.label, fitted.size);
-    const valueWidth = Math.max(120, contentWidth - labelW - 18 - 16);
+    const valueWidth = Math.max(120, contentWidth - labelW - 18 - ROW_PAD * 2);
     const lines = wrapPdfValue(item.value, bold, fitted.size, valueWidth);
     for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
       const broke = placeLine("row");
       const stepH = itemAdvance("row", rowH).after;
       current.target.drawRectangle({
         x: MARGIN,
-        y: current.y - (stepH - fitted.size) + 1,
+        y: current.y - (stepH - fitted.size) - 1,
         width: contentWidth,
         height: stepH,
-        color: item.zebra % 2 === 1 ? rgb(ZEBRA.r, ZEBRA.g, ZEBRA.b) : rgb(1, 1, 1),
-        borderColor: rgb(LINE.r, LINE.g, LINE.b),
+        color: item.zebra % 2 === 1 ? rgb(TINT.r, TINT.g, TINT.b) : rgb(WHITE.r, WHITE.g, WHITE.b),
+        borderColor: rgb(BORDER.r, BORDER.g, BORDER.b),
         borderWidth: 0.4,
       });
       if (lineIndex === 0 || broke) {
         current.target.drawText(clip(item.label, font, fitted.size, 250), {
-          x: MARGIN + 8,
+          x: MARGIN + ROW_PAD,
           y: current.y,
           size: fitted.size,
           font,
-          color: rgb(MUTED.r, MUTED.g, MUTED.b),
+          color: rgb(SAPPHIRE.r, SAPPHIRE.g, SAPPHIRE.b),
         });
       }
       const value = lines[lineIndex] ?? "";
       const vw = bold.widthOfTextAtSize(value, fitted.size);
       current.target.drawText(value, {
-        x: PAGE_W - MARGIN - 8 - vw,
+        x: PAGE_W - MARGIN - ROW_PAD - vw,
         y: current.y,
         size: fitted.size,
         font: bold,
@@ -412,11 +406,10 @@ export async function buildShareReportPdf(report: ShareReport): Promise<Uint8Arr
       current.y -= step.after - step.baselineDrop;
     }
   }
+  const pages = pdf.getPages();
+  pages.forEach((target, index) => paintFooter(target, index + 1, pages.length));
 
-  const allPages = pdf.getPages();
-  allPages.forEach((pg, i) => paintFooter(pg, i + 1, allPages.length));
-
-  pdf.setTitle(`${report.title} - RvFOX Vehicle Report`);
+  pdf.setTitle(report.title + " - RvFOX Vehicle Report");
   pdf.setSubject("RvFOX Vehicle Report");
   pdf.setCreator("RvFOX");
   pdf.setProducer("RvFOX");
@@ -424,6 +417,9 @@ export async function buildShareReportPdf(report: ShareReport): Promise<Uint8Arr
 }
 
 /** Baseline drop before the line, then the full step to the next line. */
+const ROW_PAD = 8;
+const HEAD_GAP = 3;
+
 function itemAdvance(kind: "head" | "row", rowH: number): { baselineDrop: number; after: number } {
   if (kind === "head") return { baselineDrop: 2, after: 2 + rowH };
   return { baselineDrop: 0, after: rowH };
@@ -440,7 +436,7 @@ function fitOnePage(
   contentWidth: number,
 ): { size: number; photoH: number } {
   const fits = (size: number, photoH: number) => {
-    let y = PAGE_H - 104 - 18 - 12 - headlineBlock;
+    let y = PAGE_H - 98 - 18 - headlineBlock;
     if (photoH > 0) y -= photoH + 8;
     const rowH = size + 3.2;
     for (const item of rows) {
@@ -452,12 +448,12 @@ function fitOnePage(
               item.value || "",
               bold,
               size,
-              Math.max(120, contentWidth - font.widthOfTextAtSize(item.label || "", size) - 18),
+              Math.max(120, contentWidth - font.widthOfTextAtSize(item.label || "", size) - 18 - ROW_PAD * 2),
             ).length;
       for (let line = 0; line < lineCount; line += 1) {
         const step = itemAdvance(item.kind, rowH);
         if (y - step.baselineDrop < footer) return false;
-        y -= step.after;
+        y -= step.after + (item.kind === "head" ? HEAD_GAP * 2 : 0);
       }
     }
     return true;
