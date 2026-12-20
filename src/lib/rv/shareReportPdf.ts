@@ -8,6 +8,11 @@ const FOOTER_NOTE_Y = 42;
 const FOOTER_URL_Y = 26;
 const BODY_FLOOR = 72;
 const SAPPHIRE = { r: 22 / 255, g: 72 / 255, b: 200 / 255 };
+// Header / section accent: the original PDF banner sapphire blue (#1648C8).
+const NAVY = { r: 22 / 255, g: 72 / 255, b: 200 / 255 };
+const LINE = { r: 214 / 255, g: 222 / 255, b: 233 / 255 };
+const BAND = { r: 238 / 255, g: 244 / 255, b: 251 / 255 };
+const ZEBRA = { r: 247 / 255, g: 249 / 255, b: 252 / 255 };
 const INK = { r: 0, g: 0, b: 0 };
 const WHITE = { r: 1, g: 1, b: 1 };
 /** Surfaces only (never text): soft sapphire tints and a subtle sapphire card border. */
@@ -157,7 +162,14 @@ export async function buildShareReportPdf(report: ShareReport): Promise<Uint8Arr
       y: PAGE_H - 78,
       width: PAGE_W,
       height: 78,
-      color: rgb(SAPPHIRE.r, SAPPHIRE.g, SAPPHIRE.b),
+      color: rgb(NAVY.r, NAVY.g, NAVY.b),
+    });
+    target.drawRectangle({
+      x: 0,
+      y: PAGE_H - 82,
+      width: PAGE_W,
+      height: 4,
+      color: rgb(0.49, 0.66, 0.95),
     });
     let x = MARGIN;
     if (logo) {
@@ -173,7 +185,7 @@ export async function buildShareReportPdf(report: ShareReport): Promise<Uint8Arr
     target.drawText("RvFOX", {
       x,
       y: PAGE_H - 40,
-      size: 18,
+      size: 20,
       font: bold,
       color: rgb(1, 1, 1),
     });
@@ -302,7 +314,6 @@ export async function buildShareReportPdf(report: ShareReport): Promise<Uint8Arr
       }
       y -= 22;
     }
-
     if (photo && fitted.photoH > 0) {
       const maxW = PAGE_W - MARGIN * 2;
       const boxH = fitted.photoH;
@@ -429,6 +440,7 @@ function fitOnePage(
     if (photoH > 0) y -= photoH + 8;
     const rowH = size + 3.2;
     for (const item of rows) {
+      if (item.kind === "head") y -= 6;
       const lineCount =
         item.kind === "head"
           ? 1

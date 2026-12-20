@@ -393,7 +393,7 @@ export function reportDescription(report: ShareReport): string {
   return lead ? `${report.title}. ${lead}.` : `${report.title}. RvFOX vehicle report.`;
 }
 
-export type ReportPill = { label: string; value: string; tone: "neutral" | "good" };
+export type ReportPill = { label: string; value: string; tone: "neutral" | "warn" | "good" };
 
 /**
  * Highlight pills built only from rows the report already carries
@@ -409,7 +409,8 @@ export function reportHighlightPills(report: ShareReport): ReportPill[] {
       if (!value || isOmittedReportValue(value)) continue;
       if (/^(condition|status|warranty)$/i.test(label) && !seen.has(label.toLowerCase())) {
         seen.add(label.toLowerCase());
-        pills.push({ label, value, tone: /^condition$/i.test(label) ? "good" : "neutral" });
+        const tone: ReportPill["tone"] = /^condition$/i.test(label) ? "good" : "neutral";
+        pills.push({ label, value, tone });
       }
     }
   }
