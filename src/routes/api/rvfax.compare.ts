@@ -56,10 +56,21 @@ type CoachIn = {
 
 const COMPARE_MODELS = ["grok-4-latest", "grok-4", "grok-3"] as const;
 
-async function callGrok(prompt: string): Promise<string | null> {
+/** Whole Grok budget for one compare summary. Past this the structured fallback is returned. */
+export const COMPARE_SERVER_BUDGET_MS = 30_000;
+/** Per-attempt cap so one stalled upstream cannot eat the whole budget. */
+export const COMPARE_ATTEMPT_TIMEOUT_MS = 15_000;
+
+function attemptSignal(deadline: number): AbortSignal {
+  const left = Math.max(1_000, Math.min(COMPARE_ATTEMPT_TIMEOUT_MS, deadline - Date.now()));
+  return AbortSignal.timeout(left);
+}
+
+async function callGrok(prompt: string, deadline = Date.now() + COMPARE_SERVER_BUDGET_MS): Promise<string | null> {
   const apiKey = process.env.XAI_API_KEY;
   if (apiKey) {
     for (const model of COMPARE_MODELS) {
+      if (Date.now() >= deadline) break;
       try {
         const resp = await fetch("https://api.x.ai/v1/chat/completions", {
           method: "POST",
@@ -77,6 +88,7 @@ async function callGrok(prompt: string): Promise<string | null> {
             max_tokens: 4000,
             stream: false,
           }),
+          signal: attemptSignal(deadline),
         });
         if (!resp.ok) continue;
         const text = extractText(await resp.json()).trim();
@@ -90,6 +102,7 @@ async function callGrok(prompt: string): Promise<string | null> {
   const base = workerBase();
   const urls = [`${base}/chat`, `${base}/rvgrok-chat`, `${base}/`];
   for (const url of urls) {
+    if (Date.now() >= deadline) break;
     try {
       const resp = await fetch(url, {
         method: "POST",
@@ -104,6 +117,7 @@ async function callGrok(prompt: string): Promise<string | null> {
           model: "grok-4-latest",
           preferredModel: "grok-4-latest",
         }),
+        signal: attemptSignal(deadline),
       });
       if (resp.status === 404 || resp.status === 405) continue;
       if (!resp.ok) continue;

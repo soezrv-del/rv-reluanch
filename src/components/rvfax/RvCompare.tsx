@@ -30,8 +30,14 @@ import { fetchPublicListingComps } from "@/lib/rv/publicListingComps";
 
 import { exportVehicleReport } from "@/lib/rv/exportReport";
 import { cn } from "@/lib/utils";
+
 import { SuiteDisclaimer } from "@/components/shell/SuiteDisclaimer";
 import { SuiteRaidhoBackdrop } from "@/components/shell/SuitePage";
+
+/** Client cap for the AI difference summary; after this the spinner clears and an error shows. */
+export const COMPARE_SUMMARY_TIMEOUT_MS = 45_000;
+/** Max wait for live specs before the AI summary starts with catalog specs. */
+export const COMPARE_LIVE_WAIT_MS = 20_000;
 
 function toneClass(tone: CompareCell["tone"], emphasis?: boolean) {
   switch (tone) {
@@ -61,11 +67,13 @@ export function RvCompare({
 }) {
   const [liveMap, setLiveMap] = useState<LiveMap>({});
   const [liveLoading, setLiveLoading] = useState(true);
+  const [liveWaitExpired, setLiveWaitExpired] = useState(false);
   const [compsMap, setCompsMap] = useState<CompsMap>({});
   const [summary, setSummary] = useState<string | null>(null);
   const [summaryLive, setSummaryLive] = useState(false);
   const [loadingSummary, setLoadingSummary] = useState(true);
   const [summaryError, setSummaryError] = useState<string | null>(null);
+  const [summaryRetry, setSummaryRetry] = useState(0);
   const [exportBusy, setExportBusy] = useState(false);
   const [exportMsg, setExportMsg] = useState<string | null>(null);
 
@@ -125,6 +133,9 @@ export function RvCompare({
       }
       setLiveMap(map);
       setLiveLoading(false);
+    }).catch(() => {
+      // A thrown live lookup must not leave the AI summary waiting forever.
+      if (!ctrl.signal.aborted) setLiveLoading(false);
     });
 
     return () => ctrl.abort();
@@ -201,9 +212,15 @@ export function RvCompare({
     }
   };
 
-  // AI summary after live specs settle (or fail)
   useEffect(() => {
-    if (liveLoading) return;
+    setLiveWaitExpired(false);
+    const t = window.setTimeout(() => setLiveWaitExpired(true), COMPARE_LIVE_WAIT_MS);
+    return () => window.clearTimeout(t);
+  }, [items]);
+
+  // AI summary after live specs settle (or fail, or take too long)
+  useEffect(() => {
+    if (liveLoading && !liveWaitExpired) return;
     const ctrl = new AbortController();
     setLoadingSummary(true);
     setSummaryError(null);
@@ -230,6 +247,14 @@ export function RvCompare({
       };
     });
 
+    // Strict client timeout: the summary must either finish or show an error,
+    // never spin forever if the server or network stalls.
+    let timedOut = false;
+    const timer = window.setTimeout(() => {
+      timedOut = true;
+      ctrl.abort();
+    }, COMPARE_SUMMARY_TIMEOUT_MS);
+
     fetch("/api/rvfax/compare", {
       method: "POST",
       headers: researchAccessHeaders({ "Content-Type": "application/json" }),
@@ -238,31 +263,63 @@ export function RvCompare({
     })
       .then(async (resp) => {
         if (ctrl.signal.aborted) return;
-        const json = (await resp.json()) as {
-          summary?: string;
-          live?: boolean;
-          error?: string;
-        };
+        let json: { summary?: string; live?: boolean; error?: string } = {};
+        try {
+          json = (await resp.json()) as typeof json;
+        } catch {
+          json = {};
+        }
+        if (ctrl.signal.aborted) return;
         if (!resp.ok) {
-          setSummaryError(json.error || "Compare summary failed");
+          setSummaryError(
+            json.error ||
+              (resp.status === 401 || resp.status === 403
+                ? "AI summary is locked for this phone. The comparison table above is complete."
+                : "AI summary failed (" + resp.status + "). The comparison table above is complete."),
+          );
+          setSummary(null);
           setLoadingSummary(false);
           return;
         }
-        setSummary(json.summary || null);
+        if (!json.summary) {
+          setSummaryError("AI summary came back empty. The comparison table above is complete.");
+          setSummary(null);
+          setSummaryLive(false);
+          setLoadingSummary(false);
+          return;
+        }
+        setSummary(json.summary);
         setSummaryLive(Boolean(json.live));
+        setSummaryError(null);
         setLoadingSummary(false);
       })
       .catch((e) => {
+        if (timedOut) {
+          setSummary(null);
+          setSummaryError(
+            "AI summary timed out. The comparison table above is complete. Reopen Compare to try again.",
+          );
+          setLoadingSummary(false);
+          return;
+        }
+        // Aborted by cleanup (unmount or inputs changed); the next run owns the spinner.
         if (ctrl.signal.aborted) return;
         if (e instanceof Error && e.name === "AbortError") return;
+        setSummary(null);
         setSummaryError(
-          e instanceof Error ? e.message : "Network error on AI summary",
+          "Couldn't reach the AI summary. The comparison table above is complete.",
         );
         setLoadingSummary(false);
+      })
+      .finally(() => {
+        window.clearTimeout(timer);
       });
 
-    return () => ctrl.abort();
-  }, [liveLoading, report]);
+    return () => {
+      window.clearTimeout(timer);
+      ctrl.abort();
+    };
+  }, [liveLoading, liveWaitExpired, report, summaryRetry]);
 
   const n = report.columns.length;
   /** Sticky label col + equal coach cols — labels never scroll off */
@@ -478,15 +535,29 @@ export function RvCompare({
               ) : null}
             </div>
             <div className="p-3.5">
-              {liveLoading || loadingSummary ? (
-                <p className="flex items-center gap-2 text-[13px] text-white">
+              {(liveLoading && !liveWaitExpired) || loadingSummary ? (
+                <p data-compare-summary-loading className="flex items-center gap-2 text-[13px] text-white">
                   <Loader2 className="size-4 animate-spin text-sky-300" />
                   Grok is comparing these coaches…
                 </p>
               ) : summaryError ? (
-                <p className="text-[13px] text-white">{summaryError}</p>
+                <div className="space-y-2.5">
+                  <p data-compare-summary-error role="status" className="text-[13px] font-semibold text-white">{summaryError}</p>
+                  <button
+                    type="button"
+                    data-compare-summary-retry
+                    onClick={() => {
+                      setSummaryError(null);
+                      setLoadingSummary(true);
+                      setSummaryRetry((n) => n + 1);
+                    }}
+                    className="inline-flex min-h-[40px] touch-manipulation items-center rounded-full border border-white/40 bg-white px-4 py-2 text-[12px] font-bold text-black active:scale-[0.98]"
+                  >
+                    Retry AI summary
+                  </button>
+                </div>
               ) : summary ? (
-                <div className="whitespace-pre-wrap text-[13px] leading-relaxed text-white">
+                <div data-compare-summary className="whitespace-pre-wrap text-[13px] leading-relaxed text-white">
                   {summary}
                 </div>
               ) : (
