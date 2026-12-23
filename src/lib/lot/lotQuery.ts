@@ -684,13 +684,65 @@ function mentionedPlaces(phrase: string, places: Set<string>): string[] {
   ];
 }
 
+/**
+ * State names for the state codes the sheet stores (location "Mesa AZ",
+ * printed location_state "AZ"). A spoken state ("Quartzsite, Arizona RV
+ * show") is a place, not a coach name.
+ */
+const STATE_NAMES: Record<string, string> = {
+  al: "alabama", ak: "alaska", az: "arizona", ar: "arkansas", ca: "california",
+  co: "colorado", ct: "connecticut", de: "delaware", fl: "florida", ga: "georgia",
+  hi: "hawaii", id: "idaho", il: "illinois", in: "indiana", ia: "iowa",
+  ks: "kansas", ky: "kentucky", la: "louisiana", me: "maine", md: "maryland",
+  ma: "massachusetts", mi: "michigan", mn: "minnesota", ms: "mississippi",
+  mo: "missouri", mt: "montana", ne: "nebraska", nv: "nevada", nh: "new hampshire",
+  nj: "new jersey", nm: "new mexico", ny: "new york", nc: "north carolina",
+  nd: "north dakota", oh: "ohio", ok: "oklahoma", or: "oregon", pa: "pennsylvania",
+  ri: "rhode island", sc: "south carolina", sd: "south dakota", tn: "tennessee",
+  tx: "texas", ut: "utah", vt: "vermont", va: "virginia", wa: "washington",
+  wv: "west virginia", wi: "wisconsin", wy: "wyoming",
+};
+
+function unitStateCode(unit: LotQueryUnit): string {
+  const printed = (unit.printed?.location_state || "").trim().toLowerCase();
+  if (printed && STATE_NAMES[printed]) return printed;
+  const tail = (unit.location || "").trim().toLowerCase().split(/\s+/).pop() || "";
+  return STATE_NAMES[tail] ? tail : "";
+}
+
+/** Location text plus the city and the spelled-out state ("quartzsite rv show 2 quartzsite az arizona"). */
+function unitPlaceText(unit: LotQueryUnit): string {
+  const code = unitStateCode(unit);
+  return [
+    unit.location || "",
+    unit.printed?.location_city || "",
+    code,
+    code ? STATE_NAMES[code] || "" : "",
+  ]
+    .join(" ")
+    .toLowerCase();
+}
+
+const GENERIC_PLACE_WORDS = new Set(["unknown", "location"]);
+
 function locationWords(units: LotQueryUnit[]): Set<string> {
   const words = new Set<string>();
   for (const unit of units) {
     for (const word of (unit.location || "").toLowerCase().split(/[^a-z]+/)) {
       if (word.length >= 4) words.add(singularizeLotToken(word));
     }
+    const code = unitStateCode(unit);
+    if (code) {
+      for (const word of (STATE_NAMES[code] || "").split(" ")) {
+        if (word.length >= 4) words.add(word);
+      }
+    }
+    const city = (unit.printed?.location_city || "").toLowerCase();
+    for (const word of city.split(/[^a-z]+/)) {
+      if (word.length >= 4) words.add(singularizeLotToken(word));
+    }
   }
+  for (const word of GENERIC_PLACE_WORDS) words.delete(word);
   return words;
 }
 
@@ -704,13 +756,198 @@ function statusMatches(unit: LotQueryUnit, status: string): boolean {
   return (unit.lot_status || "").toLowerCase().includes(status);
 }
 
+/** Words of a tool location ("Quartzsite, Arizona RV show") that can name a place. */
+function locationArgWords(location: string): string[] {
+  return normalizeLotQueryText(location)
+    .split(/\s+/)
+    .filter((word) => word.length >= 3 && !STOP.has(word) && !isLotFillerWord(word));
+}
+
 function locationMatches(unit: LotQueryUnit, location: string, places: string[]): boolean {
   const ul = (unit.location || "").toLowerCase();
+  const place = unitPlaceText(unit);
   if (location) {
     const fl = location.toLowerCase();
-    if (!ul || (!ul.includes(fl) && !fl.includes(ul))) return false;
+    const whole = Boolean(ul) && (ul.includes(fl) || fl.includes(ul));
+    if (!whole) {
+      // "Quartzsite, Arizona RV show" is not a substring of "Quartzsite RV
+      // Show 2". Match its place words against the location, city, and state.
+      const words = locationArgWords(location);
+      if (!ul || !words.length || !words.every((word) => place.includes(word))) return false;
+    }
   }
-  return places.every((place) => ul.includes(place));
+  return places.every((word) => ul.includes(word) || place.includes(word));
+}
+
+/**
+ * Dumb full-text fallback. Everything the listing carries: location, city,
+ * state (code and name), title, make, model, trim, stock, VIN, condition,
+ * status, body, the printed scrape fields, and the listing dump.
+ */
+function unitListingText(unit: LotQueryUnit): string {
+  const printed = unit.printed ? Object.values(unit.printed) : [];
+  return [
+    unitPlaceText(unit),
+    unit.year || "",
+    unit.make || "",
+    unit.model || "",
+    unit.series || "",
+    unit.trim || "",
+    unit.title || "",
+    unit.body_type || "",
+    unit.stock_number || "",
+    unit.vin || "",
+    unit.condition || "",
+    unit.lot_status || "",
+    unit.features || "",
+    unit.engine || "",
+    unit.chassis || unit.chassis_brand || "",
+    unit.fuel_type || "",
+    ...printed,
+    unit.fulltext || "",
+  ]
+    .join(" ")
+    .toLowerCase();
+}
+
+/**
+ * When the structured search found nothing, look for the spoken words the
+ * way a plain search box would: every content word must appear somewhere on
+ * the listing. Runs only on a zero, so existing hits never change. A word
+ * that is on no listing at all ("zorbatron") keeps the honest miss.
+ */
+/** Whole-word hit, so "app" does not match "happy" and "set" does not match "seat". */
+function hasListingWord(text: string, word: string): boolean {
+  const escaped = word.replace(/[^a-z0-9]/g, "");
+  if (!escaped) return false;
+  return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:[^a-z0-9]|$)`).test(text);
+}
+
+const PRICE_TALK = new Set(["dollar", "buck", "grand", "thousand", "under", "below", "over", "above", "less", "than", "budget", "between", "around"]);
+/** Class, fuel, condition, and status words already applied as filters. */
+const FILTER_TALK = new Set([
+  "class", "diesel", "gas", "gasoline", "super", "motorhome", "fifth", "wheel",
+  "travel", "trailer", "toy", "hauler", "used", "new", "pending", "sale", "available",
+]);
+
+function conversationalPlaceAsk(
+  units: LotQueryUnit[],
+  matched: LotQueryUnit[],
+  parsed: Parsed,
+  args: LotQueryArgs,
+): LotQueryUnit[] {
+  if (
+    parsed.priceMin != null || parsed.priceMax != null ||
+    parsed.yearMin != null || parsed.yearMax != null ||
+    parsed.lengthMin != null || parsed.lengthMax != null ||
+    parsed.milesMin != null || parsed.milesMax != null ||
+    parsed.bed || parsed.fuel || parsed.body.kind !== "any" ||
+    parsed.condition || str(args.make) || str(args.model)
+  ) {
+    return [];
+  }
+  const places = locationWords(units);
+  const words = [
+    ...new Set(
+      normalizeLotQueryText([args.query, args.utterance].map((v) => str(v)).join(" "))
+        .split(/\s+/)
+        .filter((word) => word.length >= 3 && !/\d/.test(word) && !STOP.has(word) && !isLotFillerWord(word) && !FILTER_TALK.has(word)),
+    ),
+  ];
+  if (words.length < 6) return [];
+  const placeWords = [...new Set([...parsed.places, ...words.filter((word) => places.has(word))])];
+  if (!placeWords.length) return [];
+  const haystacks = units.map((unit) => unitListingText(unit));
+  const talk = words.filter(
+    (word) =>
+      !places.has(word) &&
+      !haystacks.some((text) => hasListingWord(text, word)) &&
+      !units.some((unit) => tokenIsCoachName(unit, word)),
+  );
+  // Mostly talk: at least three words on no listing, and more talk than the rest.
+  if (talk.length < 3 || talk.length * 2 < words.length - placeWords.length) return [];
+  if (words.some((word) => !places.has(word) && units.some((unit) => tokenHitsMake(unit, word)))) return [];
+  const placeTexts = units.map((unit) => unitPlaceText(unit));
+  const atPlace = units.filter(
+    (unit, index) =>
+      placeWords.every((word) => hasListingWord(placeTexts[index]!, word)) &&
+      conditionMatches(unit, parsed.condition) &&
+      statusMatches(unit, parsed.status),
+  );
+  const atPlaceSet = new Set(atPlace);
+  if (!matched.every((unit) => atPlaceSet.has(unit))) return [];
+  return atPlace;
+}
+
+function listingTextFallback(units: LotQueryUnit[], parsed: Parsed, args: LotQueryArgs): LotQueryUnit[] {
+  const raw = [args.query, args.utterance, args.location, parsed.location]
+    .map((value) => str(value))
+    .join(" ");
+  // Number filters (price, year, length, miles) cannot be checked by text.
+  // A zero under one of them is a real zero ("Class A under 5000 dollars").
+  if (
+    parsed.priceMin != null ||
+    parsed.priceMax != null ||
+    parsed.yearMin != null ||
+    parsed.yearMax != null ||
+    parsed.lengthMin != null ||
+    parsed.lengthMax != null ||
+    parsed.milesMin != null ||
+    parsed.milesMax != null ||
+    parsed.garageMin != null ||
+    parsed.garageMax != null ||
+    parsed.bed ||
+    parsed.listAll
+  ) {
+    return [];
+  }
+  const words = [
+    ...new Set(
+      normalizeLotQueryText(raw)
+        .split(/\s+/)
+        .filter(
+          (word) =>
+            word.length >= 3 &&
+            !/\d/.test(word) &&
+            !STOP.has(word) &&
+            !isLotFillerWord(word) &&
+            !PRICE_TALK.has(word),
+        ),
+    ),
+  ];
+  if (!words.length) return [];
+  // Class, fuel, and condition words are filters, not listing text.
+  const textWords = words.filter((word) => !FILTER_TALK.has(word));
+  if (!textWords.length) return [];
+  const pool = units.filter((unit) => passesStructured(unit, { ...parsed, location: "", places: [] }, false));
+  const haystacks = pool.map((unit) => unitListingText(unit));
+  const places = locationWords(units);
+  let scanWords = textWords;
+  if (!textWords.every((word) => haystacks.some((text) => hasListingWord(text, word)))) {
+    // A long conversational follow-up ("...it does show on the listing that
+    // it's in Quartzsite... just like a dumb search would do") names a place
+    // plus talk that is on no listing. When he named a place on the sheet and
+    // no coach, the talk does not zero it. A short ask that names something
+    // not on the sheet ("Zorbatron at Quartzsite") stays an honest miss.
+    const placeWords = textWords.filter((word) => places.has(word));
+    const unknown = textWords.filter(
+      (word) => !places.has(word) && !haystacks.some((text) => hasListingWord(text, word)),
+    );
+    const coachWords = textWords.filter(
+      (word) => !places.has(word) && units.some((unit) => tokenIsCoachName(unit, word)),
+    );
+    if (!placeWords.length || !unknown.length || textWords.length < 6) return [];
+    scanWords = [...placeWords, ...coachWords];
+  }
+  // A place word he said ("Quartzsite", "Oregon") must be the unit's place,
+  // not a model name ("Mesa Ridge" in Coburg OR is not Mesa).
+  const placeWords = scanWords.filter((word) => places.has(word));
+  const placeTexts = pool.map((unit) => unitPlaceText(unit));
+  return pool.filter(
+    (unit, index) =>
+      scanWords.every((word) => hasListingWord(haystacks[index]!, word)) &&
+      placeWords.every((word) => hasListingWord(placeTexts[index]!, word)),
+  );
 }
 
 function yearMatches(unit: LotQueryUnit, min?: number, max?: number): boolean {
@@ -3482,6 +3719,21 @@ export function searchLot(units: LotQueryUnit[], args: LotQueryArgs = {}): LotQu
         makeNote = `The sheet lists ${sheetMakes.length === 1 ? "it" : "them"} under ${sheetMakes.join(" and ")}, a ${capitalizeWord(missed[0]!)} family brand.`;
       }
     }
+  }
+  // A long conversational follow-up that names a place on the sheet
+  // ("...you have access to for the word Quartzsite...") can land on the one
+  // coach whose name happens to contain a talk word ("All-Access"). When the
+  // sentence is mostly talk that is on no listing and names no make, the
+  // place is what he asked about.
+  if (matched.length && !similarNote && !listedNote) {
+    const widened = conversationalPlaceAsk(units, matched, parsed, clean);
+    if (widened.length > matched.length) matched = widened;
+  }
+  // Structured search (and its name/filter retries) found nothing. Fall back
+  // to a plain full-text scan of every listing field before saying none.
+  if (!matched.length && !similarNote && !byNameNote && !featureBlank && !featureNo && !listedNote) {
+    const textHits = listingTextFallback(units, parsed, clean);
+    if (textHits.length) matched = textHits;
   }
   matched = keepCloseSeries(matched, alias);
   const noLength = lengthRequired
