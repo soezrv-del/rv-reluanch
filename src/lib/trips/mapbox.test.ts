@@ -194,3 +194,171 @@ test("Trips header chrome sits above the Mapbox canvas", () => {
   assert.match(css, /clip-path:\s*inset\(0\)/);
   assert.match(css, /\[data-route-basemap\]/);
 });
+
+test("forward geocode URL asks for routable points and entrances, keeps poi types", () => {
+  const fwd = new URL(mapboxForwardUrl("Quartzsite RV park", PK));
+  assert.equal(fwd.searchParams.get("routing"), "true");
+  assert.equal(fwd.searchParams.get("entrances"), "true");
+  assert.equal(
+    fwd.searchParams.get("types"),
+    "address,poi,place,locality,neighborhood,region",
+  );
+  // Reverse geocoding (current location) is unchanged.
+  const rev = new URL(mapboxReverseUrl(-122.33, 47.6, PK));
+  assert.equal(rev.searchParams.get("routing"), null);
+  assert.equal(rev.searchParams.get("entrances"), null);
+});
+
+const CENTER: [number, number] = [-111.5064, 40.6715];
+
+function forwardOne(extra: Record<string, unknown>) {
+  return hitsFromMapboxForward(
+    {
+      features: [
+        {
+          place_name: "123 Main St, Somewhere, UT",
+          center: CENTER,
+          place_type: ["address"],
+          ...extra,
+        },
+      ],
+    },
+    "123 Main St",
+  );
+}
+
+test("forward hit uses the v5 default routable point instead of center", () => {
+  const hits = forwardOne({
+    routable_points: {
+      points: [
+        { name: "default_routable_point", coordinates: [-111.506529, 40.6716] },
+      ],
+    },
+  });
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0]!.lng, -111.506529);
+  assert.equal(hits[0]!.lat, 40.6716);
+  assert.equal(hits[0]!.label, "123 Main St, Somewhere, UT");
+  assert.equal(hits[0]!.kind, "address");
+
+  // Docs name the vehicle point "default" too.
+  const named = forwardOne({
+    routable_points: { points: [{ name: "default", coordinates: [-111.5, 40.67] }] },
+  });
+  assert.equal(named[0]!.lng, -111.5);
+  assert.equal(named[0]!.lat, 40.67);
+});
+
+test("forward hit prefers the default vehicle point over the entrance door", () => {
+  const entranceFirst = forwardOne({
+    routable_points: {
+      points: [
+        { name: "entrance", coordinates: [-111.506531, 40.6719] },
+        { name: "default", coordinates: [-111.506529, 40.6716] },
+      ],
+    },
+  });
+  assert.equal(entranceFirst[0]!.lng, -111.506529);
+  assert.equal(entranceFirst[0]!.lat, 40.6716);
+
+  // Entrance is used only when no default / unnamed vehicle point exists.
+  const entranceOnly = forwardOne({
+    routable_points: {
+      points: [{ name: "entrance", coordinates: [-111.506531, 40.6719] }],
+    },
+  });
+  assert.equal(entranceOnly[0]!.lng, -111.506531);
+  assert.equal(entranceOnly[0]!.lat, 40.6719);
+
+  // A malformed default falls through to the next usable point.
+  const badDefault = forwardOne({
+    routable_points: {
+      points: [
+        { name: "default", coordinates: ["x", null] },
+        { name: "entrance", coordinates: [-111.506531, 40.6719] },
+      ],
+    },
+  });
+  assert.equal(badDefault[0]!.lng, -111.506531);
+  assert.equal(badDefault[0]!.lat, 40.6719);
+});
+
+test("forward hit tolerates the flat v6-style routable_points array", () => {
+  const hits = forwardOne({
+    routable_points: [
+      { name: "default", latitude: 40.6716, longitude: -111.506529 },
+      { name: "entrance", latitude: 40.6719, longitude: -111.506531 },
+    ],
+  });
+  assert.equal(hits[0]!.lng, -111.506529);
+  assert.equal(hits[0]!.lat, 40.6716);
+});
+
+test("forward hit falls back to center when routable_points is missing, empty, or malformed", () => {
+  const cases: unknown[] = [
+    undefined,
+    null,
+    {},
+    { points: null },
+    { points: [] },
+    [],
+    { points: "nope" },
+    { points: [null, 42, "x"] },
+    { points: [{ name: "default" }] },
+    { points: [{ name: "default", coordinates: [-111.5] }] },
+    { points: [{ name: "default", coordinates: ["a", "b"] }] },
+    { points: [{ name: "default", coordinates: [null, null] }] },
+    { points: [{ name: "default", coordinates: [999, 40] }] },
+    { points: [{ name: "default", coordinates: [-111, 95] }] },
+    "garbage",
+  ];
+  for (const routable_points of cases) {
+    const hits = forwardOne(
+      routable_points === undefined ? {} : { routable_points },
+    );
+    assert.equal(hits.length, 1, JSON.stringify(routable_points));
+    assert.equal(hits[0]!.lng, CENTER[0], JSON.stringify(routable_points));
+    assert.equal(hits[0]!.lat, CENTER[1], JSON.stringify(routable_points));
+  }
+});
+
+test("poi hits without routable points keep their center", () => {
+  const hits = hitsFromMapboxForward(
+    {
+      features: [
+        {
+          place_name: "Quartzsite RV Park, Quartzsite, Arizona",
+          center: [-114.22, 33.66],
+          place_type: ["poi"],
+        },
+      ],
+    },
+    "quartzsite rv park",
+  );
+  assert.equal(hits[0]!.lng, -114.22);
+  assert.equal(hits[0]!.lat, 33.66);
+  assert.equal(hits[0]!.kind, "poi");
+});
+
+test("reverse geocode keeps the feature center even if routable points are present", () => {
+  const rev = hitFromMapboxReverse(
+    {
+      features: [
+        {
+          place_name: "Pine St, Seattle",
+          center: [-122.33, 47.61],
+          place_type: ["address"],
+          routable_points: {
+            points: [{ name: "default", coordinates: [-122.331, 47.612] }],
+          },
+        },
+      ],
+    },
+    47.6,
+    -122.3,
+  );
+  assert.ok(rev);
+  assert.equal(rev.lng, -122.33);
+  assert.equal(rev.lat, 47.61);
+  assert.equal(rev.kind, "current");
+});
