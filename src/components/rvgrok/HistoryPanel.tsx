@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { History, MessageSquarePlus, Trash2, X } from "lucide-react";
 import type { ChatSession } from "@/lib/rvgrok/types";
 import { formatRelativeTime, cn } from "@/lib/utils";
@@ -19,12 +21,25 @@ export function HistoryPanel({
   onNewChat: () => void;
 }) {
   const kb = useKeyboardInset();
-  if (!open) return null;
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  if (!open || !mounted) return null;
 
-  return (
+  /*
+   * Portal out of the swipe pane (into .app-shell, so the light-mode
+   * colour rules that are scoped to .app-shell still apply). Rendered in place, this `fixed` sheet is positioned
+   * against the Ask RV Grok swipe pane (transformed + contain: paint), which
+   * ends just above the bottom tab bar. The sheet is bottom-aligned inside a
+   * full-viewport-height layer, so its lower part, and the end of the chat
+   * list, was clipped by the pane and sat under the tab bar: the list looked
+   * locked and the oldest chats could not be reached or tapped.
+   */
+  const host = document.querySelector<HTMLElement>(".app-shell") ?? document.body;
+
+  return createPortal(
     <div
       data-history-panel=""
-      className="fixed inset-x-0 top-0 z-50 flex items-end justify-center sm:items-center"
+      className="fixed inset-x-0 top-0 z-[100] flex items-end justify-center sm:items-center"
       style={{
         height: kb.vvHeight > 0 ? `${kb.vvHeight}px` : "100dvh",
         top: kb.vvOffsetTop || 0,
@@ -36,14 +51,16 @@ export function HistoryPanel({
           : "max(0.75rem, var(--safe-bottom, env(safe-area-inset-bottom)))",
       }}
     >
-      <button
-        type="button"
+      {/* A div, not a button: the light-mode rule that paints .app-shell
+          buttons white would turn this scrim into a solid white sheet. */}
+      <div
+        aria-hidden="true"
         className="absolute inset-0 bg-black/70 backdrop-blur-[2px]"
-        aria-label="Close history"
         onClick={onClose}
       />
       <div
-        className="relative z-10 flex w-full max-w-md flex-col rounded-t-[var(--radius-2xl)] border border-border-strong bg-bg-elevated shadow-[var(--shadow-panel)] sm:rounded-[var(--radius-2xl)]"
+        data-history-sheet=""
+        className="relative z-10 flex min-h-0 w-full max-w-md flex-col overflow-hidden rounded-t-[var(--radius-2xl)] border border-border-strong bg-bg-elevated shadow-[var(--shadow-panel)] sm:rounded-[var(--radius-2xl)]"
         style={{
           maxHeight: kb.open
             ? `min(85dvh, calc(var(--vv-height, 100dvh) - ${kb.inset + 32}px))`
@@ -82,11 +99,13 @@ export function HistoryPanel({
           </button>
         </div>
 
-        <div className="rv-scroll flex-1 overflow-y-auto px-3 py-2">
+        <div
+          data-history-list=""
+          className="rv-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2"
+          style={{ touchAction: "pan-y", WebkitOverflowScrolling: "touch" }}
+        >
           {sessions.length === 0 ? (
-            <p className="px-2 py-8 text-center text-sm text-white">
-              No saved conversations yet.
-            </p>
+            <p className="px-2 py-8 text-center text-sm text-white">No saved conversations yet.</p>
           ) : (
             <ul className="space-y-1.5">
               {sessions.map((s) => (
@@ -104,12 +123,9 @@ export function HistoryPanel({
                         onClose();
                       }}
                     >
-                      <p className="truncate text-sm font-medium text-white">
-                        {s.title}
-                      </p>
+                      <p className="truncate text-sm font-medium text-white">{s.title}</p>
                       <p className="mt-0.5 text-[11px] text-white">
-                        {formatRelativeTime(s.updated_at)} ·{" "}
-                        {s.messages?.length ?? 0} messages
+                        {formatRelativeTime(s.updated_at)} · {s.messages?.length ?? 0} messages
                       </p>
                     </button>
                     <button
@@ -127,6 +143,7 @@ export function HistoryPanel({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    host,
   );
 }
