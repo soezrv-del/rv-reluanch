@@ -1,12 +1,4 @@
 {
-  "2015|keystone|fuzion|325": {
-    "garage_length_in": 132,
-    "source": "feed",
-    "source_url": "https://rvcountry.com/inventory/2015-keystone-fuzion-47408a",
-    "confidence": "high",
-    "notes": "",
-    "checked_at": "2026-09-30"
-  },
   "2015|prime time|spartan|1239": {
     "garage_length_in": 144,
     "source": "feed",
@@ -35,14 +27,6 @@
     "garage_length_in": 205,
     "source": "feed",
     "source_url": "https://rvcountry.com/inventory/2016-genesis-supreme-genesis-44939b",
-    "confidence": "high",
-    "notes": "",
-    "checked_at": "2026-09-30"
-  },
-  "2017|forest river|stealth|wa2916": {
-    "garage_length_in": 192,
-    "source": "feed",
-    "source_url": "https://rvcountry.com/inventory/2017-forest-river-stealth-upt9895a",
     "confidence": "high",
     "notes": "",
     "checked_at": "2026-09-30"
@@ -95,14 +79,6 @@
     "notes": "",
     "checked_at": "2026-09-30"
   },
-  "2019|forest river|salem cruise lite|west 251ssxl": {
-    "garage_length_in": 170,
-    "source": "feed",
-    "source_url": "https://rvcountry.com/inventory/2019-forest-river-salem-cruise-lite-47326a",
-    "confidence": "high",
-    "notes": "",
-    "checked_at": "2026-09-30"
-  },
   "2019|forest river|sandstorm|t220": {
     "garage_length_in": 156,
     "source": "feed",
@@ -143,14 +119,6 @@
     "notes": "",
     "checked_at": "2026-09-30"
   },
-  "2020|heartland|cyclone|cy 4007": {
-    "garage_length_in": 156,
-    "source": "feed",
-    "source_url": "https://rvcountry.com/inventory/2020-heartland-cyclone-uct9831",
-    "confidence": "high",
-    "notes": "",
-    "checked_at": "2026-09-30"
-  },
   "2020|heartland|road warrior|rw 392": {
     "garage_length_in": 156,
     "source": "feed",
@@ -183,34 +151,10 @@
     "notes": "",
     "checked_at": "2026-09-30"
   },
-  "2021|forest river|stealth|ks3016g": {
-    "garage_length_in": 192,
-    "source": "feed",
-    "source_url": "https://rvcountry.com/inventory/2021-forest-river-stealth-uca9794a",
-    "confidence": "high",
-    "notes": "",
-    "checked_at": "2026-09-30"
-  },
   "2021|forest river|vengeance rogue|26v": {
     "garage_length_in": 180,
     "source": "feed",
     "source_url": "https://rvcountry.com/inventory/2021-forest-river-vengeance-rogue-ucz9542a",
-    "confidence": "high",
-    "notes": "",
-    "checked_at": "2026-09-30"
-  },
-  "2021|forest river|xlr boost|27qb": {
-    "garage_length_in": 174,
-    "source": "feed",
-    "source_url": "https://rvcountry.com/inventory/2021-forest-river-xlr-boost-ucq9796a",
-    "confidence": "high",
-    "notes": "",
-    "checked_at": "2026-09-30"
-  },
-  "2021|forest river|xlr boost|36tsx16": {
-    "garage_length_in": 192,
-    "source": "feed",
-    "source_url": "https://rvcountry.com/inventory/2021-forest-river-xlr-boost-upl9572",
     "confidence": "high",
     "notes": "",
     "checked_at": "2026-09-30"
@@ -227,14 +171,6 @@
     "garage_length_in": 180,
     "source": "feed",
     "source_url": "https://rvcountry.com/inventory/2022-forest-river-cherokee-wolf-pack-46151a",
-    "confidence": "high",
-    "notes": "",
-    "checked_at": "2026-09-30"
-  },
-  "2022|forest river|cherokee wolf pack|315pack12": {
-    "garage_length_in": 144,
-    "source": "feed",
-    "source_url": "https://rvcountry.com/inventory/2022-forest-river-cherokee-wolf-pack-46082a",
     "confidence": "high",
     "notes": "",
     "checked_at": "2026-09-30"
@@ -271,26 +207,10 @@
     "notes": "",
     "checked_at": "2026-09-30"
   },
-  "2022|genesis supreme|genesis|prime 1915": {
-    "garage_length_in": 167,
-    "source": "feed",
-    "source_url": "https://rvcountry.com/inventory/2022-genesis-supreme-genesis-46694a",
-    "confidence": "high",
-    "notes": "",
-    "checked_at": "2026-09-30"
-  },
   "2022|grand design|momentum|376ths": {
     "garage_length_in": 117,
     "source": "feed",
     "source_url": "https://rvcountry.com/inventory/2022-grand-design-momentum-40622b",
-    "confidence": "high",
-    "notes": "",
-    "checked_at": "2026-09-30"
-  },
-  "2022|heartland|road warrior|rw 3965": {
-    "garage_length_in": 180,
-    "source": "feed",
-    "source_url": "https://rvcountry.com/inventory/2022-heartland-road-warrior-upd9752",
     "confidence": "high",
     "notes": "",
     "checked_at": "2026-09-30"
@@ -351,13 +271,13 @@
     "notes": "",
     "checked_at": "2026-09-30"
   },
-  "2024|brinkley rv|model g|3500": {
-    "garage_length_in": 132,
+  "2024|forest river|cherokee grey wolf black label|22rrbl": {
+    "garage_length_in": 84,
     "source": "feed",
-    "source_url": "https://rvcountry.com/inventory/2024-brinkley-rv-model-g-ucs9860",
+    "source_url": "https://rvcountry.com/inventory/2024-forest-river-cherokee-grey-wolf-black-label-46518a",
     "confidence": "high",
     "notes": "",
-    "checked_at": "2026-09-30"
+    "checked_at": "2026-12-24"
   },
   "2024|forest river|cherokee wolf pack|4500pack14d": {
     "garage_length_in": 168,
@@ -367,21 +287,29 @@
     "notes": "",
     "checked_at": "2026-09-30"
   },
-  "2024|grand design|momentum|395ms": {
+  "2024|grand design|momentum g class|325g": {
+    "garage_length_in": 180,
+    "source": "feed",
+    "source_url": "https://rvcountry.com/inventory/2024-grand-design-momentum-g-class-urd9492b",
+    "confidence": "high",
+    "notes": "",
+    "checked_at": "2026-12-24"
+  },
+  "2024|grand design|momentum|m class 395ms": {
     "garage_length_in": 168,
-    "source": "spec_field",
+    "source": "feed",
     "source_url": "https://rvcountry.com/inventory/2024-grand-design-momentum-upw9865",
     "confidence": "high",
     "notes": "",
-    "checked_at": "2026-09-30"
+    "checked_at": "2026-12-24"
   },
-  "2024|grand design|momentum|397ths": {
-    "garage_length_in": 162,
-    "source": "spec_field",
-    "source_url": "https://rvcountry.com/inventory/2024-grand-design-momentum-upd9862",
+  "2025|forest river|cherokee grey wolf black label|18rrbl": {
+    "garage_length_in": 121,
+    "source": "feed",
+    "source_url": "https://rvcountry.com/inventory/2025-forest-river-cherokee-grey-wolf-black-label-47222a",
     "confidence": "high",
     "notes": "",
-    "checked_at": "2026-09-30"
+    "checked_at": "2026-12-24"
   },
   "2025|grand design|momentum g class|415g": {
     "garage_length_in": 168,
@@ -391,21 +319,13 @@
     "notes": "",
     "checked_at": "2026-09-30"
   },
-  "2025|grand design|momentum m class|344m": {
+  "2025|grand design|momentum|m class 351ms": {
     "garage_length_in": 132,
     "source": "spec_field",
-    "source_url": "https://rvcountry.com/inventory/2025-grand-design-momentum-m-class-45336",
+    "source_url": "https://rvcountry.com/inventory/2025-grand-design-momentum-45428",
     "confidence": "high",
     "notes": "",
-    "checked_at": "2026-09-30"
-  },
-  "2025|grand design|momentum m class|351ms": {
-    "garage_length_in": 132,
-    "source": "spec_field",
-    "source_url": "https://rvcountry.com/inventory/2025-grand-design-momentum-m-class-45428",
-    "confidence": "high",
-    "notes": "",
-    "checked_at": "2026-09-30"
+    "checked_at": "2026-12-24"
   },
   "2025|grand design|momentum|m class 395ms": {
     "garage_length_in": 168,
@@ -455,14 +375,6 @@
     "notes": "",
     "checked_at": "2026-09-30"
   },
-  "2026|grand design|momentum g class|23g": {
-    "garage_length_in": 180,
-    "source": "feed",
-    "source_url": "https://rvcountry.com/inventory/2026-grand-design-momentum-g-class-46364",
-    "confidence": "high",
-    "notes": "",
-    "checked_at": "2026-09-30"
-  },
   "2026|grand design|momentum g class|25g": {
     "garage_length_in": 162,
     "source": "feed",
@@ -483,14 +395,6 @@
     "garage_length_in": 132,
     "source": "feed",
     "source_url": "https://rvcountry.com/inventory/2026-grand-design-momentum-g-class-46704",
-    "confidence": "high",
-    "notes": "",
-    "checked_at": "2026-09-30"
-  },
-  "2026|grand design|momentum g class|30g": {
-    "garage_length_in": 247,
-    "source": "feed",
-    "source_url": "https://rvcountry.com/inventory/2026-grand-design-momentum-g-class-46532",
     "confidence": "high",
     "notes": "",
     "checked_at": "2026-09-30"
@@ -535,14 +439,6 @@
     "notes": "",
     "checked_at": "2026-09-30"
   },
-  "2026|grand design|momentum m class|395ms": {
-    "garage_length_in": 168,
-    "source": "spec_field",
-    "source_url": "https://rvcountry.com/inventory/2026-grand-design-momentum-m-class-46293",
-    "confidence": "high",
-    "notes": "",
-    "checked_at": "2026-09-30"
-  },
   "2026|grand design|momentum mav|27mav": {
     "garage_length_in": 162,
     "source": "spec_field",
@@ -550,6 +446,14 @@
     "confidence": "high",
     "notes": "",
     "checked_at": "2026-09-30"
+  },
+  "2026|grand design|momentum mav|28mav": {
+    "garage_length_in": 124,
+    "source": "spec_field",
+    "source_url": "https://rvcountry.com/inventory/2026-grand-design-momentum-mav-46533",
+    "confidence": "high",
+    "notes": "",
+    "checked_at": "2026-12-24"
   },
   "2026|grand design|momentum|m class 395ms": {
     "garage_length_in": 168,
@@ -567,14 +471,6 @@
     "notes": "",
     "checked_at": "2026-09-30"
   },
-  "2026|grand design|momentum|mav 24mav": {
-    "garage_length_in": 216,
-    "source": "feed",
-    "source_url": "https://rvcountry.com/inventory/2026-grand-design-momentum-46533",
-    "confidence": "high",
-    "notes": "",
-    "checked_at": "2026-09-30"
-  },
   "2026|grand design|momentum|mav 27mav": {
     "garage_length_in": 162,
     "source": "feed",
@@ -582,6 +478,54 @@
     "confidence": "high",
     "notes": "",
     "checked_at": "2026-09-30"
+  },
+  "2027|brinkley rv|model g|3950": {
+    "garage_length_in": 168,
+    "source": "spec_field",
+    "source_url": "https://rvcountry.com/inventory/2027-brinkley-rv-model-g-48015",
+    "confidence": "high",
+    "notes": "",
+    "checked_at": "2026-12-24"
+  },
+  "2027|brinkley rv|model g|4155": {
+    "garage_length_in": 132,
+    "source": "spec_field",
+    "source_url": "https://rvcountry.com/inventory/2027-brinkley-rv-model-g-47636",
+    "confidence": "high",
+    "notes": "",
+    "checked_at": "2026-12-24"
+  },
+  "2027|brinkley rv|model g|4170": {
+    "garage_length_in": 126,
+    "source": "spec_field",
+    "source_url": "https://rvcountry.com/inventory/2027-brinkley-rv-model-g-48018",
+    "confidence": "high",
+    "notes": "",
+    "checked_at": "2026-12-24"
+  },
+  "2027|brinkley rv|model gx|3450x": {
+    "garage_length_in": 132,
+    "source": "spec_field",
+    "source_url": "https://rvcountry.com/inventory/2027-brinkley-rv-model-gx-48013",
+    "confidence": "high",
+    "notes": "",
+    "checked_at": "2026-12-24"
+  },
+  "2027|brinkley rv|model gx|4000x": {
+    "garage_length_in": 204,
+    "source": "spec_field",
+    "source_url": "https://rvcountry.com/inventory/2027-brinkley-rv-model-gx-47886",
+    "confidence": "high",
+    "notes": "",
+    "checked_at": "2026-12-24"
+  },
+  "2027|grand design|momentum g class|25g": {
+    "garage_length_in": 162,
+    "source": "spec_field",
+    "source_url": "https://rvcountry.com/inventory/2027-grand-design-momentum-g-class-47948",
+    "confidence": "high",
+    "notes": "",
+    "checked_at": "2026-12-24"
   },
   "2027|grand design|momentum g class|27g": {
     "garage_length_in": 169,
@@ -615,6 +559,22 @@
     "notes": "",
     "checked_at": "2026-09-30"
   },
+  "2027|grand design|momentum mav|270mav": {
+    "garage_length_in": 192,
+    "source": "spec_field",
+    "source_url": "https://rvcountry.com/inventory/2027-grand-design-momentum-mav-47935",
+    "confidence": "high",
+    "notes": "",
+    "checked_at": "2026-12-24"
+  },
+  "2027|grand design|momentum mav|27mav": {
+    "garage_length_in": 162,
+    "source": "spec_field",
+    "source_url": "https://rvcountry.com/inventory/2027-grand-design-momentum-mav-47944",
+    "confidence": "high",
+    "notes": "",
+    "checked_at": "2026-12-24"
+  },
   "2027|grand design|momentum mav|28mav": {
     "garage_length_in": 124,
     "source": "spec_field",
@@ -622,5 +582,29 @@
     "confidence": "high",
     "notes": "",
     "checked_at": "2026-09-30"
+  },
+  "2027|grand design|momentum mav|30mav": {
+    "garage_length_in": 132,
+    "source": "spec_field",
+    "source_url": "https://rvcountry.com/inventory/2027-grand-design-momentum-mav-47945",
+    "confidence": "high",
+    "notes": "",
+    "checked_at": "2026-12-24"
+  },
+  "2027|grand design|momentum mav|390mav": {
+    "garage_length_in": 180,
+    "source": "spec_field",
+    "source_url": "https://rvcountry.com/inventory/2027-grand-design-momentum-mav-47937",
+    "confidence": "high",
+    "notes": "",
+    "checked_at": "2026-12-24"
+  },
+  "2027|grand design|momentum|392m": {
+    "garage_length_in": 204,
+    "source": "spec_field",
+    "source_url": "https://rvcountry.com/inventory/2027-grand-design-momentum-47941",
+    "confidence": "high",
+    "notes": "",
+    "checked_at": "2026-12-24"
   }
 }
