@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   extractLabeledGarageInches,
+  extractPdfText,
   floorplanKey,
+  isBlockedFetchUrl,
   parseGarageInches,
   pinFloorplans,
 } from "./pin-garages.mjs";
@@ -137,4 +139,74 @@ test("unknowns only, and vision or web are skipped when no client is set", async
   assert.equal(low.garage_length_in, null);
   assert.equal(low.confidence, "low");
   assert.match(low.notes, /no garage label/);
+});
+
+test("a photo PDF is read, and a blocked host is not fetched", async () => {
+  let fetched = "";
+  const { pins } = await pinFloorplans(
+    [
+      unit({
+        floorplan_image: "",
+        photo: "https://storage.googleapis.com/example/47797.pdf",
+        raw: { attributes: {} },
+      }),
+    ],
+    {
+      pdfText: async (url) => {
+        fetched = url;
+        return "Garage length 11' garage";
+      },
+    },
+  );
+  assert.match(fetched, /47797\.pdf/);
+  assert.equal(pins["2027|grand design|momentum|350g"].garage_length_in, 132);
+  assert.equal(pins["2027|grand design|momentum|350g"].source, "brochure_pdf");
+
+  assert.equal(isBlockedFetchUrl("https://inventory.coasttechnology.org/x.pdf"), true);
+  assert.equal(isBlockedFetchUrl("https://rvcountry.com/api/inventory"), true);
+  assert.equal(isBlockedFetchUrl("https://cdn.coasttechnology.org/floor.png"), false);
+
+  let blockedCalls = 0;
+  await pinFloorplans(
+    [
+      unit({
+        trim: "44V14",
+        floorplan_image: "",
+        photo: "https://inventory.coasttechnology.org/unit.pdf",
+        raw: { attributes: {} },
+      }),
+    ],
+    {
+      pdfText: async () => {
+        blockedCalls += 1;
+        return "14' garage";
+      },
+    },
+  );
+  assert.equal(blockedCalls, 0);
+});
+
+test("web runs once after vision finds no labeled garage", async () => {
+  let visionCalls = 0;
+  let webCalls = 0;
+  const { pins } = await pinFloorplans([unit({ raw: { attributes: {} } })], {
+    vision: async () => {
+      visionCalls += 1;
+      return { labeled: false, note: "16'-6\" with no garage label" };
+    },
+    web: async () => {
+      webCalls += 1;
+      return { inches: 168, source_url: "https://example.com/momentum-350g" };
+    },
+  });
+  assert.equal(visionCalls, 1);
+  assert.equal(webCalls, 1);
+  const pin = pins["2027|grand design|momentum|350g"];
+  assert.equal(pin.garage_length_in, 168);
+  assert.equal(pin.source, "manufacturer_web");
+});
+
+test("pdf text pulls a labeled garage out of a literal string", () => {
+  const pdf = Buffer.from("%PDF-1.1\nBT (14' GARAGE) Tj ET\n");
+  assert.equal(extractLabeledGarageInches(extractPdfText(pdf)), 168);
 });
