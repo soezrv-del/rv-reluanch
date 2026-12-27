@@ -116,11 +116,28 @@ export function formatReportMeasured(
   const withUnit = parts.filter((part) => unitPattern.test(part));
   const pool = withUnit.length ? withUnit : parts;
   for (let i = pool.length - 1; i >= 0; i -= 1) {
-    const n = firstNumber(pool[i] ?? "");
+    const part = pool[i] ?? "";
+    const n = withUnit.length ? numberBesideUnit(part, unitPattern) : firstNumber(part);
     if (n == null || n <= 0 || !sane(n)) continue;
     return `${Math.round(n).toLocaleString("en-US")} ${unitLabel}`;
   }
   return null;
+}
+
+/** Number sitting on the unit, so "360 HP & 800 lb-ft" does not become 360 lb-ft. */
+function numberBesideUnit(part: string, unitPattern: RegExp): number | null {
+  const flags = unitPattern.flags.includes("g") ? unitPattern.flags : `${unitPattern.flags}g`;
+  const finder = new RegExp(unitPattern.source, flags);
+  let chosen: number | null = null;
+  for (const match of part.matchAll(finder)) {
+    const before = part.slice(0, match.index ?? 0);
+    const nums = [...before.matchAll(/-?\d[\d,]*(?:\.\d+)?/g)];
+    const last = nums[nums.length - 1]?.[0];
+    if (!last) continue;
+    const n = Number(last.replace(/,/g, ""));
+    if (Number.isFinite(n)) chosen = n;
+  }
+  return chosen ?? firstNumber(part);
 }
 
 export function formatReportHorsepower(raw: string): string | null {
@@ -433,7 +450,6 @@ function formatNarrative(raw: string): string | null {
 const NARRATIVE_FIELDS: ReadonlyArray<{ label: string; keys: readonly string[] }> = [
   { label: "Description", keys: ["description", "unit_description"] },
   { label: "Remarks", keys: ["remarks", "seller_notes"] },
-  { label: "Options", keys: ["options"] },
   { label: "Extras", keys: ["extras"] },
   { label: "More", keys: ["features", "additional_features"] },
 ];
@@ -616,11 +632,16 @@ export function buildBuyerUnitReport(unit: LotUnit): BuyerUnitReport {
   );
   pushRow(
     chassisRows,
-    "Engine Type",
+    "Engine",
     formatReportEngine(pick(printed, "engine_type"), pick(printed, "engine")),
   );
-  pushRow(chassisRows, "Horsepower", formatReportHorsepower(pick(printed, "horsepower")));
-  pushRow(chassisRows, "Torque", formatReportTorque(pick(printed, "torque")));
+  const horsepowerRaw = pick(printed, "horsepower");
+  pushRow(chassisRows, "Horsepower", formatReportHorsepower(horsepowerRaw));
+  pushRow(
+    chassisRows,
+    "Torque",
+    formatReportTorque(pick(printed, "torque")) ?? formatReportTorque(horsepowerRaw),
+  );
   pushRow(
     chassisRows,
     "Transmission",
@@ -703,11 +724,13 @@ export function buildBuyerUnitReport(unit: LotUnit): BuyerUnitReport {
 
   const featureRows: BuyerReportRow[] = [];
   const floorplan = formatFeatureList(pick(printed, "floorplan_feature"));
-  const options = formatReportOptions(pick(printed, "flags"), floorplan);
+  const options = formatReportOptions(
+    [pick(printed, "flags"), pick(printed, "options")].filter(Boolean).join(" | "),
+    floorplan,
+  );
   pushRow(featureRows, "Floorplan", floorplan);
   pushRow(featureRows, "Options", options);
   for (const field of NARRATIVE_FIELDS) {
-    if (field.label === "Options" && options) continue;
     const text = formatNarrative(pick(printed, ...field.keys));
     if (!text) continue;
     if (floorplan && text === floorplan) continue;

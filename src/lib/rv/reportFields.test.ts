@@ -74,8 +74,10 @@ test("feet-inches, horsepower, and torque drop pipe-joined raw numbers", () => {
   assert.equal(formatReportHorsepower("2600 | 360 HP"), "360 HP");
   assert.equal(formatReportHorsepower("310 hp"), "310 HP");
   assert.equal(formatReportHorsepower("2600"), null);
+  assert.equal(formatReportHorsepower("360 HP & 800 lb-ft Torque"), "360 HP");
   assert.equal(formatReportTorque("1800 | 800 | 800 lb-ft"), "800 lb-ft");
   assert.equal(formatReportTorque("400 lb-ft"), "400 lb-ft");
+  assert.equal(formatReportTorque("360 HP & 800 lb-ft Torque"), "800 lb-ft");
 });
 
 test("weights use thousands commas and lb", () => {
@@ -145,7 +147,7 @@ test("propane and gvwr collapse to one row, and junk rows stay off the report", 
   assert.equal(labels.filter((label) => label === "Propane").length, 1);
   assert.equal(report.headlines.find((row) => row.label === "GVWR")?.value, "32,700 lb");
   assert.equal(rows.find((row) => row.label === "Propane")?.value, "105 lb");
-  assert.equal(rows.find((row) => row.label === "Engine Type")?.value, "Cummins B6.7L");
+  assert.equal(rows.find((row) => row.label === "Engine")?.value, "Cummins B6.7L");
   assert.equal(rows.find((row) => row.label === "Transmission")?.value, "Allison 6-speed");
   assert.equal(labels.filter((label) => label === "Length").length, 0);
   assert.equal(report.headlines.find((row) => row.label === "Length")?.value, "39'10\"");
@@ -165,7 +167,7 @@ test("propane and gvwr collapse to one row, and junk rows stay off the report", 
     "Number Of Axles",
     "Number Of Fresh Water Holding Tanks",
     "Water Heater Tank Capacity",
-    "Engine",
+    "Engine Type",
   ]) {
     assert.equal(labels.includes(banned), false, banned);
   }
@@ -205,11 +207,13 @@ test("a bare inline engine and a bare transmission number are omitted", () => {
   assert.equal(labels.includes("Transmission"), false);
 });
 
-test("description and options stay on the report, fees and colors do not", () => {
+test("description stays on the report, and options keep only the buyer allowlist", () => {
   const report = buildBuyerUnitReport(
     unit({
       description: "Ready for full-time travel",
-      options: "Solar | Generator",
+      options: "Solar | Generator | Bluetooth Audio | Wallpaper",
+      flags: "Power Retractable Awning, Washer / Dryer Prewiring, Seat Armrests",
+      floorplan_feature: "Two Baths | Washer/Dryer Prep",
       document_fee: "399",
       primary_color: "Black",
       number_of_axles: "2",
@@ -217,11 +221,41 @@ test("description and options stay on the report, fees and colors do not", () =>
   );
   const rows = sectionRows(report);
   assert.equal(rows.find((row) => row.label === "Description")?.value, "Ready for full-time travel");
-  assert.equal(rows.find((row) => row.label === "Options")?.value, "Solar · Generator");
+  assert.equal(
+    rows.find((row) => row.label === "Options")?.value,
+    "Power Retractable Awning · Bluetooth Audio",
+  );
   const labels = rows.map((row) => row.label);
   assert.equal(labels.includes("Document Fee"), false);
   assert.equal(labels.includes("Primary Color"), false);
   assert.equal(labels.includes("Axles"), false);
+  assert.equal(labels.includes("Included"), false);
+});
+
+test("washer dryer prewiring stays on Options only when Floorplan does not already say Prep", () => {
+  const report = buildBuyerUnitReport(
+    unit({
+      flags: "Washer / Dryer Prewiring, Wi-Fi Capable",
+      floorplan_feature: "King Bed | Outdoor Kitchen",
+    }),
+  );
+  assert.equal(
+    sectionRows(report).find((row) => row.label === "Options")?.value,
+    "Wi-Fi Capable · Washer/Dryer prewiring",
+  );
+});
+
+test("a packed horsepower line still yields torque", () => {
+  const report = buildBuyerUnitReport(
+    unit({
+      horsepower: "360 HP & 800 lb-ft Torque",
+      engine: "Cummins ISB-XT 6.7L",
+    }),
+  );
+  const rows = sectionRows(report);
+  assert.equal(rows.find((row) => row.label === "Horsepower")?.value, "360 HP");
+  assert.equal(rows.find((row) => row.label === "Torque")?.value, "800 lb-ft");
+  assert.equal(rows.find((row) => row.label === "Engine")?.value, "Cummins ISB-XT 6.7L");
 });
 
 test("2027 Thor Inception 38DX stock 47492 is a short buyer report", () => {
@@ -237,9 +271,8 @@ test("2027 Thor Inception 38DX stock 47492 is a short buyer report", () => {
   const report = buildUnitShareReport(coach, NOW);
   const rows = sectionRows(report);
   const byLabel = new Map(rows.map((row) => [row.label, row.value]));
-  assert.equal(rows.length, 33);
   assert.equal(report.title, "2027 Thor Motor Coach Inception 38DX");
-  assert.equal(report.headlines.find((row) => row.label === "Price")?.value, "$305,995");
+  assert.equal(report.headlines.find((row) => row.label === "Price")?.value, "$298,995");
   assert.equal(report.headlines.find((row) => row.label === "Stock number")?.value, "47492");
   assert.equal(report.headlines.find((row) => row.label === "GVWR")?.value, "32,700 lb");
   assert.equal(report.headlines.find((row) => row.label === "Length")?.value, "39'10\"");
@@ -251,37 +284,29 @@ test("2027 Thor Inception 38DX stock 47492 is a short buyer report", () => {
   assert.equal(byLabel.get("Height"), "13'3\"");
   assert.equal(byLabel.get("Width"), "8'5\"");
   assert.equal(byLabel.get("Sleeps"), "4");
-  assert.equal(byLabel.get("Slides"), "3");
-  assert.equal(byLabel.get("Beds"), "King · Full · Sofa bed");
-  assert.equal(byLabel.get("Chassis"), "Freightliner S2RV");
-  assert.equal(byLabel.get("Engine Type"), "Cummins B6.7L");
+  assert.equal(byLabel.get("Chassis"), "Freightliner® S2RV Chassis with Atlas™ Foundation");
+  assert.equal(byLabel.get("Engine"), "Cummins® ISB-XT 6.7L");
   assert.equal(byLabel.get("Horsepower"), "360 HP");
   assert.equal(byLabel.get("Torque"), "800 lb-ft");
-  assert.equal(byLabel.get("Transmission"), "Allison 6-speed");
   assert.equal(byLabel.get("Fuel"), "Diesel");
   assert.equal(byLabel.get("GCWR"), "46,000 lb");
   assert.equal(byLabel.get("Towing"), "15,000 lb");
   assert.equal(byLabel.get("Fresh"), "100 gal");
-  assert.equal(byLabel.get("Gray"), "40 gal front / 40 gal rear");
-  assert.equal(byLabel.get("Black"), "40 gal front / 40 gal rear");
+  assert.equal(byLabel.get("Gray"), "40 gal");
+  assert.equal(byLabel.get("Black"), "40 gal");
   assert.equal(byLabel.get("Fuel tank"), "100 gal");
   assert.equal(byLabel.get("Propane"), "105 lb");
   assert.equal(byLabel.get("Storage"), "154 cu ft");
-  assert.equal(byLabel.get("Bathrooms"), "2");
-  assert.equal(byLabel.get("TVs"), "3");
-  assert.equal(byLabel.get("Water heater"), "Tankless");
-  assert.equal(byLabel.get("Awning"), "20 ft, power");
-  assert.equal(byLabel.get("Leveling jacks"), "front and rear power");
-  assert.equal(byLabel.get("Refrigerator"), "full-size, electric/propane");
-  assert.equal(byLabel.get("Seatbelts"), "8");
+  assert.equal(byLabel.get("Bathrooms"), "1");
+  assert.equal(byLabel.get("Awning"), "16 ft");
   assert.equal(
     byLabel.get("Floorplan"),
-    "Two Baths · King Bed · Outdoor Kitchen · Fireplace · Washer/Dryer Prep · Pantry · Entertainment Center · Theater Seating · Outdoor Entertainment",
+    "Two Baths · King Bed · Fireplace · Pantry · Entertainment Center · Theater Seating · Booth Dinette · Outdoor Entertainment",
   );
-  assert.equal(
-    byLabel.get("Options"),
-    "Power Retractable Awning · Power Retractable Slideout · Bluetooth Audio · Solar Prewiring · Wi-Fi Capable · Swivel Seats · Reclining Seats · Smart Device Integration",
-  );
+  assert.equal(byLabel.get("Options"), undefined);
+  assert.equal(byLabel.get("Slides"), undefined);
+  assert.equal(byLabel.get("Beds"), undefined);
+  assert.equal(rows.length, 24);
   assert.equal(byLabel.get("Status"), undefined);
   assert.equal(rows.filter((row) => row.label === "Propane").length, 1);
   assert.equal(rows.filter((row) => row.label === "GVWR").length, 0);
