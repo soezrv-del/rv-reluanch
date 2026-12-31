@@ -53,8 +53,6 @@ DEFAULT_OUT = "/home/box/agent-data/projects/rvfox/inventory/own-lot-latest.json
 DEFAULT_MAX_MISSING_RATIO = 0.02
 DEFAULT_MIN_UNITS = 1200
 DEFAULT_RESUME_MAX_AGE_HOURS = 6
-# Checkpoint marker for the finished Road Show (Quartzsite) portion.
-ROADSHOW_CHECKPOINT_URL = "roadshow:quartzsite"
 KEEP_NULL = {"price", "price_msrp", "price_current", "price_hidden", "price_lowest"}
 
 
@@ -711,12 +709,9 @@ def scrape(
             say(f"[scrape-rvcountry] resuming {checkpoint}: {reused} of {len(urls)} pages already fetched, scraped_at {scraped_at}")
         else:
             start_checkpoint(checkpoint, scraped_at)
-    roadshow_done: list | None = None
-    if checkpoint and ROADSHOW_CHECKPOINT_URL in done:
-        roadshow_done = done[ROADSHOW_CHECKPOINT_URL]
     rows = []
     for url in urls:
-        if url in done and url != ROADSHOW_CHECKPOINT_URL:
+        if url in done:
             rows.extend(done[url])
             continue
         status, body = get(url)
@@ -737,24 +732,17 @@ def scrape(
     if include_roadshow and max_units is None:
         from roadshow_quartzsite import collect_roadshow_quartzsite, merge_roadshow_rows
 
-        if roadshow_done is not None:
-            road_rows = roadshow_done
-            say = log or (lambda line: print(line, file=sys.stderr))
-            say(f"[roadshow] resuming {checkpoint}: {len(road_rows)} Quartzsite units already fetched")
-        else:
-            known = {str(row.get("stock_number") or row.get("id") or "") for row in rows}
-            try:
-                road = collect_roadshow_quartzsite(get, known, scraped_at, log=log)
-            except (ScrapeBlocked, ScrapeFailed) as err:
-                raise type(err)(f"{err}; not writing a snapshot without the Quartzsite units") from err
-            road_rows = road["rows"]
-            say = log or (lambda line: print(line, file=sys.stderr))
-            say(
-                f"[roadshow] listed {road['listed']}, skipped {road['skipped_known']} already on RV Country, "
-                f"fetched {road['fetched']}, kept {len(road_rows)} Quartzsite units"
-            )
-            if checkpoint:
-                append_checkpoint(checkpoint, ROADSHOW_CHECKPOINT_URL, road_rows)
+        known = {str(row.get("stock_number") or row.get("id") or "") for row in rows}
+        try:
+            road = collect_roadshow_quartzsite(get, known, scraped_at, log=log)
+        except (ScrapeBlocked, ScrapeFailed) as err:
+            raise type(err)(f"{err}; not writing a snapshot without the Quartzsite units") from err
+        road_rows = road["rows"]
+        say = log or (lambda line: print(line, file=sys.stderr))
+        say(
+            f"[roadshow] listed {road['listed']}, skipped {road['skipped_known']} already on RV Country, "
+            f"fetched {road['fetched']}, kept {len(road_rows)} Quartzsite units"
+        )
         rows, duplicates = merge_roadshow_rows(rows, road_rows)
         roadshow_info = {"added": len(road_rows) - duplicates, "duplicates": duplicates}
     deduped = []
@@ -901,11 +889,12 @@ def roadshow_only(args, argv: list[str] | None = None) -> int:
     except (ScrapeBlocked, ScrapeFailed) as err:
         print(f"[roadshow] {err}", file=sys.stderr)
         return 1
-    write_snapshot(out, road["rows"])
+    kept = [row for row in road["rows"] if not is_slim_row(row)]
+    write_snapshot(out, kept)
     print(
         f"road show trial: listed {road['listed']}, skipped {road['skipped_known']} already on RV Country, "
         f"fetched {road['fetched']}, unreadable {road['unreadable']}, not Quartzsite {road['not_quartzsite']}, "
-        f"slim {road['slim']}, kept {len(road['rows'])} Quartzsite units, {len(requested)} requests -> {out}"
+        f"slim {road['slim']}, kept {len(kept)} Quartzsite units, {len(requested)} requests -> {out}"
     )
     return 0
 

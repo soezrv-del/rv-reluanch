@@ -152,7 +152,7 @@ class CollectTest(unittest.TestCase):
         self.assertNotIn(road_url("d-44857a"), get.calls)
         self.assertEqual(len(get.calls), 4)
 
-    def test_slim_rows_are_dropped(self):
+    def test_slim_rows_are_passed_on_for_the_snapshot_slim_check(self):
         pages = {
             SITEMAP: (200, sitemap(["a-46008", "b-1", "c-2", "d-3"])),
             road_url("a-46008"): (200, page(item("46008", attrs=False))),
@@ -162,7 +162,10 @@ class CollectTest(unittest.TestCase):
         }
         result = collect_roadshow_quartzsite(Getter(pages), set(), "t")
         self.assertEqual(result["slim"], 1)
-        self.assertEqual(len(result["rows"]), 3)
+        self.assertEqual(len(result["rows"]), 4)
+        from scrape_rvcountry_rich import is_slim_row
+
+        self.assertEqual(sum(1 for row in result["rows"] if is_slim_row(row)), 1)
 
     def test_block_stops_the_run(self):
         pages = {

@@ -155,11 +155,10 @@ def collect_roadshow_quartzsite(
             if not is_quartzsite_location(row.get("location")):
                 not_quartzsite += 1
                 continue
+            # Slim rows are kept here so the snapshot-wide slim check can count them.
             raw = row.get("raw")
             if not isinstance(raw, dict) or not isinstance(raw.get("attributes"), dict):
                 slim += 1
-                say(f"[roadshow] dropping stock {row.get('stock_number')} missing raw.attributes {url}")
-                continue
             rows.append(row)
     if fetched and unreadable / fetched > MAX_UNREADABLE_RATIO:
         raise ScrapeFailed(f"road show scrape failed ({unreadable} of {fetched} pages had no unit)")
