@@ -226,7 +226,7 @@ def flaky(opener, fail_url_suffix, failures, exc=TimeoutError):
 
 class RetryTest(unittest.TestCase):
     def run_scrape(self, opener):
-        return scrape(opener=opener, sleep=lambda _s: None, pace=0, min_units=1, log=lambda _line: None)
+        return scrape(opener=opener, sleep=lambda _s: None, pace=0, min_units=1, log=lambda _line: None, include_roadshow=False)
 
     def test_read_timeout_is_retried(self):
         fetched: list = []
@@ -260,6 +260,7 @@ class ResumeTest(unittest.TestCase):
             now=now,
             min_units=1,
             checkpoint=checkpoint,
+            include_roadshow=False,
             resume_max_age_s=max_age_s,
             log=lambda _line: None,
         )
