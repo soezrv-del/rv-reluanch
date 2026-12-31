@@ -188,6 +188,16 @@ class CollectTest(unittest.TestCase):
         with self.assertRaises(ScrapeFailed):
             collect_roadshow_quartzsite(Getter(pages), set(), "t")
 
+    def test_complete_duplicate_beats_slim_duplicate(self):
+        pages = {
+            SITEMAP: (200, sitemap(["a-46008", "b-46008"])),
+            road_url("a-46008"): (200, page(item("46008", attrs=False))),
+            road_url("b-46008"): (200, page(item("46008"))),
+        }
+        result = collect_roadshow_quartzsite(Getter(pages), set(), "t")
+        self.assertEqual(len(result["rows"]), 1)
+        self.assertIn("Horsepower", result["rows"][0]["raw"]["attributes"])
+
 
 class DedupeTest(unittest.TestCase):
     def test_rv_country_row_wins_on_same_stock(self):

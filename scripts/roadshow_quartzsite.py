@@ -100,6 +100,12 @@ def roadshow_candidates(sitemap_xml: str, known_stocks: set[str]) -> tuple[list[
     return todo, skipped
 
 
+def _attribute_count(row: dict) -> int:
+    raw = row.get("raw")
+    attrs = raw.get("attributes") if isinstance(raw, dict) else None
+    return len(attrs) if isinstance(attrs, dict) else -1
+
+
 def merge_roadshow_rows(rv_rows: list, roadshow_rows: list) -> tuple[list, int]:
     """Append Road Show rows whose stock number is not already present. Returns (rows, duplicates skipped)."""
     seen = {stock_key(row.get("stock_number") or row.get("id")) for row in rv_rows}
@@ -165,7 +171,11 @@ def collect_roadshow_quartzsite(
     deduped: dict[str, dict] = {}
     for row in rows:
         key = stock_key(row.get("stock_number") or row.get("id"))
-        if key and key not in deduped:
+        if not key:
+            continue
+        prev = deduped.get(key)
+        # Same rule as the RV Country dedupe: the row with more spec-sheet entries wins.
+        if prev is None or _attribute_count(row) > _attribute_count(prev):
             deduped[key] = row
     return {
         "rows": list(deduped.values()),
