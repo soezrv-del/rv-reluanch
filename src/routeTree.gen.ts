@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiRouteRouteImport } from './routes/api/route'
 import { Route as LotRouteImport } from './routes/lot'
+import { Route as PreviewRouteImport } from './routes/preview'
 import { Route as ApiCampsRouteImport } from './routes/api/camps'
 import { Route as ApiDumpsRouteImport } from './routes/api/dumps'
 import { Route as ApiFuelRouteImport } from './routes/api/fuel'
@@ -32,14 +33,15 @@ import { Route as ApiMarketcheckSearchRouteImport } from './routes/api/marketche
 import { Route as ApiNhtsaRecallsRouteImport } from './routes/api/nhtsa.recalls'
 import { Route as ApiNhtsaVinRouteImport } from './routes/api/nhtsa.vin'
 import { Route as ApiOgReportRouteImport } from './routes/api/og.report'
+import { Route as ApiPreviewAskRouteImport } from './routes/api/preview.ask'
 import { Route as ApiRvfaxCatalogResearchRouteImport } from './routes/api/rvfax.catalog-research'
 import { Route as ApiRvfaxCompareRouteImport } from './routes/api/rvfax.compare'
 import { Route as ApiRvfaxDossierRouteImport } from './routes/api/rvfax.dossier'
 import { Route as ApiRvfaxPublicCompsRouteImport } from './routes/api/rvfax.public-comps'
 import { Route as ApiRvfaxSpecFallbackRouteImport } from './routes/api/rvfax.spec-fallback'
 import { Route as ApiRvgrokMemoryRouteImport } from './routes/api/rvgrok.memory'
-import { Route as ApiRvgrokTokenRouteImport } from './routes/api/rvgrok.token'
 import { Route as ApiRvgrokQueryLotRouteImport } from './routes/api/rvgrok.query-lot'
+import { Route as ApiRvgrokTokenRouteImport } from './routes/api/rvgrok.token'
 import { Route as ApiRvgrokWebResearchRouteImport } from './routes/api/rvgrok.web-research'
 import { Route as ReportUnitIdRouteImport } from './routes/report/unit/$id'
 
@@ -56,6 +58,11 @@ const ApiRouteRoute = ApiRouteRouteImport.update({
 const LotRoute = LotRouteImport.update({
   id: '/lot',
   path: '/lot',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PreviewRoute = PreviewRouteImport.update({
+  id: '/preview',
+  path: '/preview',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiCampsRoute = ApiCampsRouteImport.update({
@@ -159,6 +166,11 @@ const ApiOgReportRoute = ApiOgReportRouteImport.update({
   path: '/og/report',
   getParentRoute: () => ApiRouteRoute,
 } as any)
+const ApiPreviewAskRoute = ApiPreviewAskRouteImport.update({
+  id: '/preview/ask',
+  path: '/preview/ask',
+  getParentRoute: () => ApiRouteRoute,
+} as any)
 const ApiRvfaxCatalogResearchRoute = ApiRvfaxCatalogResearchRouteImport.update({
   id: '/rvfax/catalog-research',
   path: '/rvfax/catalog-research',
@@ -189,14 +201,14 @@ const ApiRvgrokMemoryRoute = ApiRvgrokMemoryRouteImport.update({
   path: '/memory',
   getParentRoute: () => ApiRvgrokRoute,
 } as any)
-const ApiRvgrokTokenRoute = ApiRvgrokTokenRouteImport.update({
-  id: '/token',
-  path: '/token',
-  getParentRoute: () => ApiRvgrokRoute,
-} as any)
 const ApiRvgrokQueryLotRoute = ApiRvgrokQueryLotRouteImport.update({
   id: '/query-lot',
   path: '/query-lot',
+  getParentRoute: () => ApiRvgrokRoute,
+} as any)
+const ApiRvgrokTokenRoute = ApiRvgrokTokenRouteImport.update({
+  id: '/token',
+  path: '/token',
   getParentRoute: () => ApiRvgrokRoute,
 } as any)
 const ApiRvgrokWebResearchRoute = ApiRvgrokWebResearchRouteImport.update({
@@ -214,6 +226,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/api': typeof ApiRouteRouteWithChildren
   '/lot': typeof LotRoute
+  '/preview': typeof PreviewRoute
   '/api/camps': typeof ApiCampsRoute
   '/api/dumps': typeof ApiDumpsRoute
   '/api/fuel': typeof ApiFuelRoute
@@ -234,14 +247,15 @@ export interface FileRoutesByFullPath {
   '/api/nhtsa/recalls': typeof ApiNhtsaRecallsRoute
   '/api/nhtsa/vin': typeof ApiNhtsaVinRoute
   '/api/og/report': typeof ApiOgReportRoute
+  '/api/preview/ask': typeof ApiPreviewAskRoute
   '/api/rvfax/catalog-research': typeof ApiRvfaxCatalogResearchRoute
   '/api/rvfax/compare': typeof ApiRvfaxCompareRoute
   '/api/rvfax/dossier': typeof ApiRvfaxDossierRoute
   '/api/rvfax/public-comps': typeof ApiRvfaxPublicCompsRoute
   '/api/rvfax/spec-fallback': typeof ApiRvfaxSpecFallbackRoute
   '/api/rvgrok/memory': typeof ApiRvgrokMemoryRoute
-  '/api/rvgrok/token': typeof ApiRvgrokTokenRoute
   '/api/rvgrok/query-lot': typeof ApiRvgrokQueryLotRoute
+  '/api/rvgrok/token': typeof ApiRvgrokTokenRoute
   '/api/rvgrok/web-research': typeof ApiRvgrokWebResearchRoute
   '/report/unit/$id': typeof ReportUnitIdRoute
 }
@@ -249,6 +263,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/api': typeof ApiRouteRouteWithChildren
   '/lot': typeof LotRoute
+  '/preview': typeof PreviewRoute
   '/api/camps': typeof ApiCampsRoute
   '/api/dumps': typeof ApiDumpsRoute
   '/api/fuel': typeof ApiFuelRoute
@@ -269,14 +284,15 @@ export interface FileRoutesByTo {
   '/api/nhtsa/recalls': typeof ApiNhtsaRecallsRoute
   '/api/nhtsa/vin': typeof ApiNhtsaVinRoute
   '/api/og/report': typeof ApiOgReportRoute
+  '/api/preview/ask': typeof ApiPreviewAskRoute
   '/api/rvfax/catalog-research': typeof ApiRvfaxCatalogResearchRoute
   '/api/rvfax/compare': typeof ApiRvfaxCompareRoute
   '/api/rvfax/dossier': typeof ApiRvfaxDossierRoute
   '/api/rvfax/public-comps': typeof ApiRvfaxPublicCompsRoute
   '/api/rvfax/spec-fallback': typeof ApiRvfaxSpecFallbackRoute
   '/api/rvgrok/memory': typeof ApiRvgrokMemoryRoute
-  '/api/rvgrok/token': typeof ApiRvgrokTokenRoute
   '/api/rvgrok/query-lot': typeof ApiRvgrokQueryLotRoute
+  '/api/rvgrok/token': typeof ApiRvgrokTokenRoute
   '/api/rvgrok/web-research': typeof ApiRvgrokWebResearchRoute
   '/report/unit/$id': typeof ReportUnitIdRoute
 }
@@ -285,6 +301,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/api': typeof ApiRouteRouteWithChildren
   '/lot': typeof LotRoute
+  '/preview': typeof PreviewRoute
   '/api/camps': typeof ApiCampsRoute
   '/api/dumps': typeof ApiDumpsRoute
   '/api/fuel': typeof ApiFuelRoute
@@ -305,14 +322,15 @@ export interface FileRoutesById {
   '/api/nhtsa/recalls': typeof ApiNhtsaRecallsRoute
   '/api/nhtsa/vin': typeof ApiNhtsaVinRoute
   '/api/og/report': typeof ApiOgReportRoute
+  '/api/preview/ask': typeof ApiPreviewAskRoute
   '/api/rvfax/catalog-research': typeof ApiRvfaxCatalogResearchRoute
   '/api/rvfax/compare': typeof ApiRvfaxCompareRoute
   '/api/rvfax/dossier': typeof ApiRvfaxDossierRoute
   '/api/rvfax/public-comps': typeof ApiRvfaxPublicCompsRoute
   '/api/rvfax/spec-fallback': typeof ApiRvfaxSpecFallbackRoute
   '/api/rvgrok/memory': typeof ApiRvgrokMemoryRoute
-  '/api/rvgrok/token': typeof ApiRvgrokTokenRoute
   '/api/rvgrok/query-lot': typeof ApiRvgrokQueryLotRoute
+  '/api/rvgrok/token': typeof ApiRvgrokTokenRoute
   '/api/rvgrok/web-research': typeof ApiRvgrokWebResearchRoute
   '/report/unit/$id': typeof ReportUnitIdRoute
 }
@@ -322,6 +340,7 @@ export interface FileRouteTypes {
     | '/'
     | '/api'
     | '/lot'
+    | '/preview'
     | '/api/camps'
     | '/api/dumps'
     | '/api/fuel'
@@ -342,14 +361,15 @@ export interface FileRouteTypes {
     | '/api/nhtsa/recalls'
     | '/api/nhtsa/vin'
     | '/api/og/report'
+    | '/api/preview/ask'
     | '/api/rvfax/catalog-research'
     | '/api/rvfax/compare'
     | '/api/rvfax/dossier'
     | '/api/rvfax/public-comps'
     | '/api/rvfax/spec-fallback'
     | '/api/rvgrok/memory'
-    | '/api/rvgrok/token'
     | '/api/rvgrok/query-lot'
+    | '/api/rvgrok/token'
     | '/api/rvgrok/web-research'
     | '/report/unit/$id'
   fileRoutesByTo: FileRoutesByTo
@@ -357,6 +377,7 @@ export interface FileRouteTypes {
     | '/'
     | '/api'
     | '/lot'
+    | '/preview'
     | '/api/camps'
     | '/api/dumps'
     | '/api/fuel'
@@ -377,14 +398,15 @@ export interface FileRouteTypes {
     | '/api/nhtsa/recalls'
     | '/api/nhtsa/vin'
     | '/api/og/report'
+    | '/api/preview/ask'
     | '/api/rvfax/catalog-research'
     | '/api/rvfax/compare'
     | '/api/rvfax/dossier'
     | '/api/rvfax/public-comps'
     | '/api/rvfax/spec-fallback'
     | '/api/rvgrok/memory'
-    | '/api/rvgrok/token'
     | '/api/rvgrok/query-lot'
+    | '/api/rvgrok/token'
     | '/api/rvgrok/web-research'
     | '/report/unit/$id'
   id:
@@ -392,6 +414,7 @@ export interface FileRouteTypes {
     | '/'
     | '/api'
     | '/lot'
+    | '/preview'
     | '/api/camps'
     | '/api/dumps'
     | '/api/fuel'
@@ -412,14 +435,15 @@ export interface FileRouteTypes {
     | '/api/nhtsa/recalls'
     | '/api/nhtsa/vin'
     | '/api/og/report'
+    | '/api/preview/ask'
     | '/api/rvfax/catalog-research'
     | '/api/rvfax/compare'
     | '/api/rvfax/dossier'
     | '/api/rvfax/public-comps'
     | '/api/rvfax/spec-fallback'
     | '/api/rvgrok/memory'
-    | '/api/rvgrok/token'
     | '/api/rvgrok/query-lot'
+    | '/api/rvgrok/token'
     | '/api/rvgrok/web-research'
     | '/report/unit/$id'
   fileRoutesById: FileRoutesById
@@ -428,6 +452,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ApiRouteRoute: typeof ApiRouteRouteWithChildren
   LotRoute: typeof LotRoute
+  PreviewRoute: typeof PreviewRoute
   ReportFactsRoute: typeof ReportFactsRoute
   ReportUnitIdRoute: typeof ReportUnitIdRoute
 }
@@ -453,6 +478,13 @@ declare module '@tanstack/react-router' {
       path: '/lot'
       fullPath: '/lot'
       preLoaderRoute: typeof LotRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/preview': {
+      id: '/preview'
+      path: '/preview'
+      fullPath: '/preview'
+      preLoaderRoute: typeof PreviewRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/camps': {
@@ -595,6 +627,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiOgReportRouteImport
       parentRoute: typeof ApiRouteRoute
     }
+    '/api/preview/ask': {
+      id: '/api/preview/ask'
+      path: '/preview/ask'
+      fullPath: '/api/preview/ask'
+      preLoaderRoute: typeof ApiPreviewAskRouteImport
+      parentRoute: typeof ApiRouteRoute
+    }
     '/api/rvfax/catalog-research': {
       id: '/api/rvfax/catalog-research'
       path: '/rvfax/catalog-research'
@@ -637,18 +676,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiRvgrokMemoryRouteImport
       parentRoute: typeof ApiRvgrokRoute
     }
-    '/api/rvgrok/token': {
-      id: '/api/rvgrok/token'
-      path: '/token'
-      fullPath: '/api/rvgrok/token'
-      preLoaderRoute: typeof ApiRvgrokTokenRouteImport
-      parentRoute: typeof ApiRvgrokRoute
-    }
     '/api/rvgrok/query-lot': {
       id: '/api/rvgrok/query-lot'
       path: '/query-lot'
       fullPath: '/api/rvgrok/query-lot'
       preLoaderRoute: typeof ApiRvgrokQueryLotRouteImport
+      parentRoute: typeof ApiRvgrokRoute
+    }
+    '/api/rvgrok/token': {
+      id: '/api/rvgrok/token'
+      path: '/token'
+      fullPath: '/api/rvgrok/token'
+      preLoaderRoute: typeof ApiRvgrokTokenRouteImport
       parentRoute: typeof ApiRvgrokRoute
     }
     '/api/rvgrok/web-research': {
@@ -706,6 +745,7 @@ interface ApiRouteRouteChildren {
   ApiNhtsaRecallsRoute: typeof ApiNhtsaRecallsRoute
   ApiNhtsaVinRoute: typeof ApiNhtsaVinRoute
   ApiOgReportRoute: typeof ApiOgReportRoute
+  ApiPreviewAskRoute: typeof ApiPreviewAskRoute
   ApiRvfaxCatalogResearchRoute: typeof ApiRvfaxCatalogResearchRoute
   ApiRvfaxCompareRoute: typeof ApiRvfaxCompareRoute
   ApiRvfaxDossierRoute: typeof ApiRvfaxDossierRoute
@@ -733,6 +773,7 @@ const ApiRouteRouteChildren: ApiRouteRouteChildren = {
   ApiNhtsaRecallsRoute: ApiNhtsaRecallsRoute,
   ApiNhtsaVinRoute: ApiNhtsaVinRoute,
   ApiOgReportRoute: ApiOgReportRoute,
+  ApiPreviewAskRoute: ApiPreviewAskRoute,
   ApiRvfaxCatalogResearchRoute: ApiRvfaxCatalogResearchRoute,
   ApiRvfaxCompareRoute: ApiRvfaxCompareRoute,
   ApiRvfaxDossierRoute: ApiRvfaxDossierRoute,
@@ -748,6 +789,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ApiRouteRoute: ApiRouteRouteWithChildren,
   LotRoute: LotRoute,
+  PreviewRoute: PreviewRoute,
   ReportFactsRoute: ReportFactsRoute,
   ReportUnitIdRoute: ReportUnitIdRoute,
 }
