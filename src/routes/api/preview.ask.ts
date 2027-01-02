@@ -29,7 +29,6 @@ import {
 type Body = { query?: string };
 
 async function lookupRecalls(
-  origin: string,
   year: string,
   make: string,
   model: string,
@@ -37,37 +36,42 @@ async function lookupRecalls(
   if (!year || !make || !model) {
     return { recalls: [], note: "Need year, make, and model to look up NHTSA recalls." };
   }
+  // Call NHTSA directly so a protected preview host cannot hide recall rows.
+  const makes = [make, make.replace(/\b(Coach|Motorhomes?)\b/gi, "").trim()].filter(
+    (value, index, all) => value && all.indexOf(value) === index,
+  );
+  const models = [
+    model,
+    model.replace(/\bseries\s+[a-z0-9]+\b/gi, "").replace(/\s+/g, " ").trim(),
+    model.trim().split(/\s+/)[0] || "",
+  ].filter((value, index, all) => value && all.indexOf(value) === index);
   try {
-    const url = new URL("/api/nhtsa/recalls", origin);
-    url.searchParams.set("year", year);
-    url.searchParams.set("make", make);
-    url.searchParams.set("model", model);
-    const res = await fetch(url, { headers: { Accept: "application/json" } });
-    if (!res.ok) {
-      return { recalls: [], note: "NHTSA recall lookup failed." };
+    for (const makeName of makes) {
+      for (const modelName of models) {
+        const url = new URL("https://api.nhtsa.gov/recalls/recallsByVehicle");
+        url.searchParams.set("make", makeName);
+        url.searchParams.set("model", modelName);
+        url.searchParams.set("modelYear", year);
+        const res = await fetch(url, {
+          headers: { Accept: "application/json", "User-Agent": "RVFAX/1.0 (nhtsa-lookup)" },
+        });
+        if (!res.ok) continue;
+        const body = (await res.json()) as {
+          results?: Array<{
+            NHTSACampaignNumber?: string;
+            Component?: string;
+            Summary?: string;
+          }>;
+        };
+        const recalls = (body.results ?? []).map((row) => ({
+          campaignNumber: row.NHTSACampaignNumber || "",
+          component: row.Component || "",
+          summary: row.Summary || "",
+        }));
+        if (recalls.length) return { recalls, note: "" };
+      }
     }
-    const body = (await res.json()) as {
-      data?: {
-        recalls?: Array<{
-          campaignNumber?: string;
-          component?: string;
-          summary?: string;
-        }>;
-        searchNote?: string;
-      };
-    };
-    const recalls = (body.data?.recalls ?? []).map((row) => ({
-      campaignNumber: row.campaignNumber || "",
-      component: row.component || "",
-      summary: row.summary || "",
-    }));
-    if (!recalls.length) {
-      return {
-        recalls: [],
-        note: body.data?.searchNote || "NHTSA returned no recalls for this coach.",
-      };
-    }
-    return { recalls, note: "" };
+    return { recalls: [], note: "NHTSA returned no recalls for this coach." };
   } catch {
     return { recalls: [], note: "NHTSA recall lookup failed." };
   }
@@ -121,14 +125,18 @@ export const Route = createFileRoute("/api/preview/ask")({
         const year = identity?.year || "";
         const make = identity?.make || "";
         const model = identity?.model || "";
-        const recallLookup = await lookupRecalls(origin, year, make, model);
+        const recallLookup = await lookupRecalls(year, make, model);
         const ratings = make ? ratingsFor(make, model) : null;
 
+        const lotNames = lot.units.map((unit) => unit.title).filter(Boolean).slice(0, 6);
         const researchQuery = [
           `Research specs, recalls, ratings, and owner reviews for: ${identity?.label || query}.`,
+          lotNames.length ? `Saved-lot matches: ${lotNames.join("; ")}.` : "",
           "Do not report dealer stock, sale price, MSRP, or on-lot status.",
           "Cite sources with URLs. If a fact is not found, say it was not found. Never invent data.",
-        ].join(" ");
+        ]
+          .filter(Boolean)
+          .join(" ");
 
         const researched = await executeWebResearch({
           query: researchQuery,

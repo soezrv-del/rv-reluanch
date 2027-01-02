@@ -221,4 +221,6 @@ test("preview route stays separate and reuses lot, PDF, calculator, and voice he
   assert.match(pdf, /buildReportPdf/);
   assert.doesNotMatch(home, /PreviewAskApp/);
   assert.doesNotMatch(api, /rvcountry\.com/);
+  assert.match(api, /api\.nhtsa\.gov\/recalls\/recallsByVehicle/);
+  assert.doesNotMatch(api, /\/api\/nhtsa\/recalls/);
 });
