@@ -9,12 +9,12 @@ import {
 } from "@/lib/rv/ownerReviewRatings";
 import { answerPreviewLotAsk } from "@/lib/preview/lotAsk";
 import { catalogSpecsForLotOrIdentity } from "@/lib/preview/catalogSpecs";
+import { lookupPreviewRecalls } from "@/lib/preview/nhtsaLookup";
 import {
   buildPreviewSummary,
   extractSourceUrls,
   identityFromAsk,
   type PreviewRatings,
-  type PreviewRecall,
   type PreviewResearch,
 } from "@/lib/preview/askSummary";
 
@@ -27,55 +27,6 @@ import {
  */
 
 type Body = { query?: string };
-
-async function lookupRecalls(
-  year: string,
-  make: string,
-  model: string,
-): Promise<{ recalls: PreviewRecall[]; note: string }> {
-  if (!year || !make || !model) {
-    return { recalls: [], note: "Need year, make, and model to look up NHTSA recalls." };
-  }
-  // Call NHTSA directly so a protected preview host cannot hide recall rows.
-  const makes = [make, make.replace(/\b(Coach|Motorhomes?)\b/gi, "").trim()].filter(
-    (value, index, all) => value && all.indexOf(value) === index,
-  );
-  const models = [
-    model,
-    model.replace(/\bseries\s+[a-z0-9]+\b/gi, "").replace(/\s+/g, " ").trim(),
-    model.trim().split(/\s+/)[0] || "",
-  ].filter((value, index, all) => value && all.indexOf(value) === index);
-  try {
-    for (const makeName of makes) {
-      for (const modelName of models) {
-        const url = new URL("https://api.nhtsa.gov/recalls/recallsByVehicle");
-        url.searchParams.set("make", makeName);
-        url.searchParams.set("model", modelName);
-        url.searchParams.set("modelYear", year);
-        const res = await fetch(url, {
-          headers: { Accept: "application/json", "User-Agent": "RVFAX/1.0 (nhtsa-lookup)" },
-        });
-        if (!res.ok) continue;
-        const body = (await res.json()) as {
-          results?: Array<{
-            NHTSACampaignNumber?: string;
-            Component?: string;
-            Summary?: string;
-          }>;
-        };
-        const recalls = (body.results ?? []).map((row) => ({
-          campaignNumber: row.NHTSACampaignNumber || "",
-          component: row.Component || "",
-          summary: row.Summary || "",
-        }));
-        if (recalls.length) return { recalls, note: "" };
-      }
-    }
-    return { recalls: [], note: "NHTSA returned no recalls for this coach." };
-  } catch {
-    return { recalls: [], note: "NHTSA recall lookup failed." };
-  }
-}
 
 function ratingsFor(make: string, model: string): PreviewRatings | null {
   const ratings = resolveOwnerReviewRatings(make, model);
@@ -125,7 +76,7 @@ export const Route = createFileRoute("/api/preview/ask")({
         const year = identity?.year || "";
         const make = identity?.make || "";
         const model = identity?.model || "";
-        const recallLookup = await lookupRecalls(year, make, model);
+        const recallLookup = await lookupPreviewRecalls(year, make, model);
         const ratings = make ? ratingsFor(make, model) : null;
 
         const lotNames = lot.units.map((unit) => unit.title).filter(Boolean).slice(0, 6);

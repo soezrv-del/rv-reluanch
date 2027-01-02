@@ -16,8 +16,10 @@ import {
 import {
   buildPreviewSummary,
   extractSourceUrls,
+  identityFromAsk,
   summaryPdfBlocks,
 } from "./askSummary.ts";
+import { lookupPreviewRecalls } from "./nhtsaLookup.ts";
 import { buildPreviewSummaryPdf } from "./summaryPdf.ts";
 
 const root = dirname(fileURLToPath(import.meta.url));
@@ -173,6 +175,120 @@ test("summary lot section keeps saved-lot price and ignores web price text", () 
   assert.equal(summary.gaps.some((gap) => /owner-review/i.test(gap)), true);
 });
 
+test("a broad lot ask does not inherit the first unit identity", () => {
+  const lot = {
+    ok: true,
+    unavailable: false,
+    reason: "",
+    query: "diesel",
+    matched: 2,
+    units: [
+      {
+        year: "2026",
+        make: "Grand Design",
+        model: "Lineage Series F",
+        trim: "31ZW",
+        title: "2026 Grand Design Lineage Series F 31ZW",
+        stock_number: "46639",
+        vin: "",
+        body_type: "Class Super C",
+        condition: "New",
+        lot_status: "Available",
+        location: "Mt. Vernon WA",
+        price: 249995,
+        priceKind: "sale" as const,
+        lengthFt: null,
+        miles: null,
+        slides: null,
+      },
+      {
+        year: "2024",
+        make: "Jayco",
+        model: "Redhawk",
+        trim: "24B",
+        title: "2024 Jayco Redhawk 24B",
+        stock_number: "JH1",
+        vin: "",
+        body_type: "Class C",
+        condition: "Used",
+        lot_status: "Available",
+        location: "Fife WA",
+        price: 99995,
+        priceKind: "sale" as const,
+        lengthFt: null,
+        miles: null,
+        slides: null,
+      },
+    ],
+    summary: "",
+    featureWords: [],
+    featureConfirmed: null,
+    asOf: "",
+    dealer: "RV Country",
+  };
+  const identity = identityFromAsk("diesel", lot);
+  assert.equal(identity?.make || "", "");
+  assert.equal(identity?.model || "", "");
+  assert.equal(identity?.trim || "", "");
+  assert.notEqual(identity?.label, lot.units[0]?.title);
+});
+
+test("31Z keeps the shared Lineage model and does not pick one floorplan", () => {
+  const { snapshot } = liveLot();
+  const lot = answerPreviewLotAsk(snapshot, "31Z");
+  const identity = identityFromAsk("31Z", lot);
+  assert.equal(identity?.make, "Grand Design");
+  assert.match(identity?.model || "", /Lineage/);
+  assert.notEqual(identity?.trim, "31ZW");
+  assert.notEqual(identity?.trim, "31ZW5");
+});
+
+test("preview PDF still builds when research notes contain Unicode marks", async () => {
+  const lot = previewLotFromJson(
+    [
+      {
+        year: 2026,
+        make: "Grand Design",
+        model: "Lineage Series F",
+        trim: "31ZW",
+        stock_number: "46639",
+        price: 249995,
+        lot_status: "Available",
+      },
+    ],
+    "31ZW",
+  );
+  const summary = buildPreviewSummary({
+    query: "31ZW",
+    lot,
+    specs: [],
+    recalls: [],
+    recallNote: "",
+    ratings: null,
+    research: {
+      ok: true,
+      notes: "Confirmed ✓ engine → diesel",
+      reason: "",
+      sources: [],
+    },
+  });
+  const bytes = await buildPreviewSummaryPdf(summary);
+  assert.equal(String.fromCharCode(bytes[0]!, bytes[1]!, bytes[2]!, bytes[3]!), "%PDF");
+});
+
+test("NHTSA HTTP errors are a failed lookup, not zero recalls", async () => {
+  const failed = await lookupPreviewRecalls("2026", "Grand Design", "Lineage", async () => {
+    return new Response("nope", { status: 503 });
+  });
+  assert.equal(failed.recalls.length, 0);
+  assert.equal(failed.note, "NHTSA recall lookup failed.");
+
+  const empty = await lookupPreviewRecalls("2026", "Grand Design", "Lineage", async () => {
+    return Response.json({ results: [] });
+  });
+  assert.equal(empty.note, "NHTSA returned no recalls for this coach.");
+});
+
 test("preview summary PDF builds from the existing report PDF helper", async () => {
   const lot = previewLotFromJson(
     [
@@ -221,6 +337,8 @@ test("preview route stays separate and reuses lot, PDF, calculator, and voice he
   assert.match(pdf, /buildReportPdf/);
   assert.doesNotMatch(home, /PreviewAskApp/);
   assert.doesNotMatch(api, /rvcountry\.com/);
-  assert.match(api, /api\.nhtsa\.gov\/recalls\/recallsByVehicle/);
+  const nhtsa = read("./nhtsaLookup.ts");
+  assert.match(api, /lookupPreviewRecalls/);
+  assert.match(nhtsa, /api\.nhtsa\.gov\/recalls\/recallsByVehicle/);
   assert.doesNotMatch(api, /\/api\/nhtsa\/recalls/);
 });

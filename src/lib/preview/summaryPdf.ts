@@ -3,9 +3,19 @@
  * Reuses the existing report PDF builder and the iPhone share-sheet path.
  */
 
-import { buildReportPdf } from "../rv/reportPdf.ts";
+import { buildReportPdf, pdfSafe, type PdfBlock } from "../rv/reportPdf.ts";
 import { isShareAbortError } from "../rv/shareReportSend.ts";
 import { summaryPdfBlocks, type PreviewSummary } from "./askSummary.ts";
+
+function pdfSafeBlock(block: PdfBlock): PdfBlock {
+  if (block.kind === "row") {
+    return { kind: "row", cells: block.cells.map((cell) => pdfSafe(cell.replace(/[✓✔]/g, "").replace(/→/g, "->"))) };
+  }
+  return {
+    kind: block.kind,
+    text: pdfSafe(block.text.replace(/[✓✔]/g, "").replace(/→/g, "->")),
+  };
+}
 
 export function previewPdfName(summary: PreviewSummary): string {
   const slug = (summary.headline || "rv-summary")
@@ -21,7 +31,7 @@ export async function buildPreviewSummaryPdf(summary: PreviewSummary): Promise<U
     title: summary.headline || "RV summary",
     subtitle: "Customer summary · lot numbers from the saved sheet",
     variant: "coach",
-    blocks: summaryPdfBlocks(summary),
+    blocks: summaryPdfBlocks(summary).map(pdfSafeBlock),
   });
 }
 

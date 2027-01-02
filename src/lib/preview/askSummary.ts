@@ -75,38 +75,53 @@ export function identityFromAsk(
   lot: PreviewLotAnswer,
 ): PreviewIdentity | null {
   const parsed = parseCoachFromText(query);
-  const first = lot.units[0];
-  const sameModel =
-    lot.units.length > 0 &&
-    lot.units.every((unit) => unit.make === first?.make && unit.model === first?.model);
-  const year =
-    parsed.year ||
-    (lot.units.length === 1 || sameModel ? first?.year : "") ||
-    first?.year ||
-    "";
-  const make = parsed.make || first?.make || "";
-  const model = parsed.model || first?.model || "";
-  const trim =
-    lot.units.length === 1
-      ? first?.trim || parsed.floorplan || ""
-      : sameModel
-        ? parsed.floorplan || ""
-        : parsed.floorplan || first?.trim || "";
-  if (!make && !model && !first) return null;
-  const label =
-    lot.units.length === 1
-      ? first?.title || [year, make, model, trim].filter(Boolean).join(" ")
-      : [year, make, model, trim].filter(Boolean).join(" ") || first?.title || query;
-  return { year, make, model, trim, label };
-}
+  const units = lot.units;
+  const first = units[0];
+  if (!units.length) {
+    if (!parsed.make && !parsed.model) return null;
+    const label = [parsed.year, parsed.make, parsed.model, parsed.floorplan]
+      .filter(Boolean)
+      .join(" ");
+    return {
+      year: parsed.year,
+      make: parsed.make,
+      model: parsed.model,
+      trim: parsed.floorplan,
+      label: label || query,
+    };
+  }
+  if (units.length === 1 && first) {
+    return {
+      year: first.year,
+      make: first.make,
+      model: first.model,
+      trim: first.trim,
+      label: first.title,
+    };
+  }
 
-function sharedLotIdentity(units: PreviewLotUnit[]): PreviewLotUnit | null {
-  if (!units.length) return null;
-  const first = units[0]!;
-  const same = units.every(
-    (unit) => unit.make === first.make && unit.model === first.model,
-  );
-  return same ? first : first;
+  const sameMake = units.every((unit) => unit.make === first?.make);
+  const sameModel = sameMake && units.every((unit) => unit.model === first?.model);
+  const sameYear = units.every((unit) => unit.year === first?.year);
+  const sameTrim = units.every((unit) => unit.trim === first?.trim);
+
+  // A broad lot ask can match several coaches. Do not borrow the first
+  // unit's year, model, or trim for the headline, recalls, or research.
+  if (!sameModel) {
+    const year = parsed.year || "";
+    const make = parsed.make || (sameMake ? first?.make || "" : "");
+    const model = parsed.model || "";
+    const trim = parsed.floorplan || "";
+    const label = [year, make, model, trim].filter(Boolean).join(" ") || query;
+    return { year, make, model, trim, label };
+  }
+
+  const year = parsed.year || (sameYear ? first?.year || "" : "");
+  const make = first?.make || parsed.make || "";
+  const model = first?.model || parsed.model || "";
+  const trim = sameTrim ? first?.trim || "" : parsed.floorplan || "";
+  const label = [year, make, model, trim].filter(Boolean).join(" ") || query;
+  return { year, make, model, trim, label };
 }
 
 export function pickCalTarget(lot: PreviewLotAnswer): { price: number | null; label: string } {
@@ -137,16 +152,7 @@ export function buildPreviewSummary(input: {
   ratings: PreviewRatings | null;
   research: PreviewResearch;
 }): PreviewSummary {
-  const identity = identityFromAsk(input.query, input.lot) ??
-    (sharedLotIdentity(input.lot.units)
-      ? {
-          year: input.lot.units[0]!.year,
-          make: input.lot.units[0]!.make,
-          model: input.lot.units[0]!.model,
-          trim: input.lot.units[0]!.trim,
-          label: input.lot.units[0]!.title,
-        }
-      : null);
+  const identity = identityFromAsk(input.query, input.lot);
 
   const sources = [
     "Saved own-lot snapshot (query_lot)",
